@@ -2,6 +2,7 @@ import { countries } from './data/countries.js';
 import { categories } from './data/categories.js';
 import { showError, showInfoDialog, showConfirmDialog, showMap, setupThemeToggle } from './ui.js';
 import { initShare } from './share.js';
+import { initSync, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
 
 // State variables
 let devMode = false;
@@ -34,6 +35,9 @@ export function initApp() {
         showErrorFn: showError,
         showInfoDialogFn: showInfoDialog
     });
+
+    // Initialize cloud sync & SSO widget (no-op if #gati-sso-mount is absent)
+    initSync({ onUpdated: actualizarLista });
 }
 
 /**
@@ -394,13 +398,19 @@ export function handleCapturar() {
 function addPatente(patente, lat, lon) {
     const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
 
-    patentes.push({
-        patente,
-        lat,
-        lon,
-        date: new Date().toISOString()
-    });
+    patentes.push(
+        normalizePatenteItem(
+            {
+                patente,
+                lat,
+                lon,
+                date: new Date().toISOString()
+            },
+            { isNew: true }
+        )
+    );
     localStorage.setItem('patentes', JSON.stringify(patentes));
+    scheduleSync();
     showInfoDialog("Éxito", "Patente capturada con éxito");
 
     actualizarLista();
@@ -716,7 +726,18 @@ export function importarPatentes() {
  * @param {Array} patentes - Array of license plate objects to import
  */
 export function performImport(patentes) {
-    localStorage.setItem('patentes', JSON.stringify(patentes));
+    const normalized = Array.isArray(patentes)
+        ? patentes.map((item) => normalizePatenteItem(item))
+        : [];
+    const existing = JSON.parse(localStorage.getItem('patentes')) || [];
+    const nextIds = new Set(normalized.map((item) => item.id));
+    const removed = existing
+        .map((item) => normalizePatenteItem(item))
+        .filter((item) => !nextIds.has(item.id));
+    recordTombstones(removed);
+
+    localStorage.setItem('patentes', JSON.stringify(normalized));
+    scheduleSync();
     document.getElementById('import-dialog').close();
     actualizarLista();
     showInfoDialog("Éxito", "Patentes importadas con éxito");
@@ -747,8 +768,11 @@ function handleListClick(event) {
             `¿Estás seguro que deseas eliminar todas las capturas de la patente ${patente}?`,
             () => {
                 const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
+                const removed = patentes.filter((item) => item.patente === patente);
                 const newPatentes = patentes.filter((item) => item.patente !== patente);
+                recordTombstones(removed);
                 localStorage.setItem('patentes', JSON.stringify(newPatentes));
+                scheduleSync();
                 actualizarLista();
             },
             () => {
@@ -765,9 +789,12 @@ function handleListClick(event) {
             `¿Estás seguro que deseas eliminar esta captura específica de la patente?`,
             () => {
                 const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
+                const removed = patentes.filter((_, index) => index === globalIndex);
                 // Remove the specific capture by its global index
                 const newPatentes = patentes.filter((_, index) => index !== globalIndex);
+                recordTombstones(removed);
                 localStorage.setItem('patentes', JSON.stringify(newPatentes));
+                scheduleSync();
                 actualizarLista();
             },
             () => {
@@ -791,7 +818,10 @@ export function confirmarEliminarTodo() {
         'Eliminar todas las patentes',
         '¿Estás seguro que deseas eliminar TODAS las patentes? Esta acción no se puede deshacer.',
         () => {
+            const existing = JSON.parse(localStorage.getItem('patentes')) || [];
+            recordTombstones(existing);
             localStorage.removeItem('patentes');
+            scheduleSync();
             actualizarLista();
             showInfoDialog('Operación completada', 'Todas las patentes han sido eliminadas');
         },
@@ -912,12 +942,17 @@ function guardarPatente(event) {
 
     if (form.dataset.action === 'crear') {
         // Add new patente
-        patentes.push({
-            patente: patenteValue,
-            lat,
-            lon,
-            date: new Date().toISOString()
-        });
+        patentes.push(
+            normalizePatenteItem(
+                {
+                    patente: patenteValue,
+                    lat,
+                    lon,
+                    date: new Date().toISOString()
+                },
+                { isNew: true }
+            )
+        );
     } else if (form.dataset.action === 'editar') {
         const originalPatente = form.dataset.originalPatente;
 
@@ -925,16 +960,24 @@ function guardarPatente(event) {
         const index = patentes.findIndex(item => item.patente === originalPatente);
         if (index !== -1) {
             const oldPatente = patentes[index];
-            patentes[index] = {
-                patente: patenteValue,
-                lat,
-                lon,
-                date: oldPatente.date // Keep original date
-            };
+            patentes[index] = normalizePatenteItem(
+                {
+                    ...oldPatente,
+                    patente: patenteValue,
+                    lat,
+                    lon,
+                    date: oldPatente.date, // Keep original date
+                    updatedAt: new Date().toISOString(),
+                    country: null
+                },
+                { isNew: false }
+            );
+            patentes[index].country = normalizePatenteItem({ patente: patenteValue, lat, lon, date: oldPatente.date }).country;
         }
     }
 
     localStorage.setItem('patentes', JSON.stringify(patentes));
+    scheduleSync();
     document.getElementById('patente-form-dialog').close();
     actualizarLista();
 }
