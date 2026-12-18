@@ -9,6 +9,7 @@ import {
     computeLegacyId,
     createPreSyncBackupIfNeeded,
     initSync,
+    isCloudSyncActive,
     markSyncDirty,
     normalizePatenteItem,
     readLocalPatentes,
@@ -261,6 +262,9 @@ describe('sync.js', () => {
             json: async () => ({ ok: true, version: 2, items: patentes }),
         });
 
+        // Before login/sync, cloud sync is not active
+        expect(isCloudSyncActive()).toBe(false);
+
         const widget = initSync({ onUpdated: jest.fn() });
         expect(widget).not.toBeNull();
         expect(document.querySelector('script[type="module"]')).not.toBeNull();
@@ -269,6 +273,8 @@ describe('sync.js', () => {
         widget.getUser = jest.fn().mockReturnValue({ id: 'u1', email: 'a@b.com' });
         widget.setStatus = jest.fn();
         widget.setMenuActions = jest.fn();
+
+        expect(isCloudSyncActive()).toBe(true);
 
         widget.dispatchEvent(new CustomEvent('gati-auth:ready', { detail: { authenticated: true } }));
         await Promise.resolve();
@@ -286,8 +292,10 @@ describe('sync.js', () => {
         window.dispatchEvent(new Event('online'));
         await Promise.resolve();
 
-        // Logout clears sync metadata but NEVER deletes localStorage['patentes']
+        // Logout clears sync metadata, updates UI, and NEVER deletes localStorage['patentes']
+        widget.getUser.mockReturnValue(null);
         widget.dispatchEvent(new CustomEvent('gati-auth:logout'));
+        expect(isCloudSyncActive()).toBe(false);
         expect(localStorage.getItem(SYNC_VERSION_KEY)).toBeNull();
         expect(JSON.parse(localStorage.getItem(PATENTES_STORAGE_KEY))).toEqual(patentes);
     });

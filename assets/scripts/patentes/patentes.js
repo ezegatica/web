@@ -2,7 +2,7 @@ import { countries } from './data/countries.js';
 import { categories } from './data/categories.js';
 import { showError, showInfoDialog, showConfirmDialog, showMap, setupThemeToggle } from './ui.js';
 import { initShare } from './share.js';
-import { initSync, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
+import { initSync, isCloudSyncActive, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
 
 // State variables
 let devMode = false;
@@ -423,11 +423,13 @@ export function actualizarLista() {
     const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
     const list = document.getElementById('patentes-capturadas');
 
-    // Header with export/import buttons and dev buttons
-    let buttonsHtml = `<button id='importar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600 ml-2">Importar</button>`;
-
-    if (patentes.length > 0) {
-        buttonsHtml = `<button id='exportar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600">Exportar</button> ${buttonsHtml}`;
+    // Header with export/import buttons (hidden once cloud sync is active unless devMode) and dev buttons
+    let buttonsHtml = '';
+    if (!isCloudSyncActive() || devMode) {
+        if (patentes.length > 0) {
+            buttonsHtml = `<button id='exportar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600">Exportar</button> `;
+        }
+        buttonsHtml += `<button id='importar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600 ml-2">Importar</button>`;
     }
 
     if (devMode) {

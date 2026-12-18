@@ -124,6 +124,10 @@ export function markSyncDirty() {
     localStorage.setItem(SYNC_DIRTY_KEY, 'true');
 }
 
+export function isCloudSyncActive() {
+    return Boolean(activeWidget?.getUser?.() && localStorage.getItem(SYNC_VERSION_KEY));
+}
+
 function updateWidgetStatus(widget, state, label) {
     if (widget && typeof widget.setStatus === 'function') {
         widget.setStatus(state, label);
@@ -308,6 +312,9 @@ export function initSync({ onUpdated } = {}) {
         localStorage.removeItem(SYNC_VERSION_KEY);
         localStorage.removeItem(SYNC_DIRTY_KEY);
         localStorage.removeItem(TOMBSTONES_STORAGE_KEY);
+        if (typeof activeOnUpdated === 'function') {
+            activeOnUpdated();
+        }
     });
 
     window.addEventListener('online', () => {

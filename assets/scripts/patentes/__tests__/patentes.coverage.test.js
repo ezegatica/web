@@ -15,6 +15,7 @@ import {
     toggleDevMode,
 } from '../patentes.js';
 import * as ui from '../ui.js';
+import * as syncModule from '../sync.js';
 
 jest.mock('../ui.js', () => ({
     showError: jest.fn(),
@@ -265,5 +266,27 @@ describe('patentes.js full flow coverage', () => {
 
         clearResults();
         clearSearchParams();
+    });
+
+    test('hides Exportar and Importar when cloud sync is active, unless devMode is enabled', () => {
+        localStorage.setItem(
+            'patentes',
+            JSON.stringify([{ patente: 'D001BGA', lat: -34.6, lon: -58.3, date: '2026-01-01T10:00:00.000Z' }])
+        );
+        const spy = jest.spyOn(syncModule, 'isCloudSyncActive').mockReturnValue(true);
+
+        if (window.devMode) {
+            toggleDevMode();
+        }
+        actualizarLista();
+        expect(document.getElementById('exportar-btn')).toBeNull();
+        expect(document.getElementById('importar-btn')).toBeNull();
+
+        toggleDevMode();
+        expect(document.getElementById('exportar-btn')).not.toBeNull();
+        expect(document.getElementById('importar-btn')).not.toBeNull();
+
+        toggleDevMode();
+        spy.mockRestore();
     });
 });
