@@ -85,15 +85,48 @@ describe('stats.js pure helpers', () => {
         expect(stats.maxDistanceKm).toBeGreaterThan(3);
 
         const achievements = computeAchievements(SAMPLE_PATENTES, stats);
-        expect(achievements).toHaveLength(6);
-        achievements.forEach((a) => {
-            expect(a.unlocked).toBe(true);
-        });
+        expect(achievements).toHaveLength(15);
+        const byId = Object.fromEntries(achievements.map((a) => [a.id, a.unlocked]));
+        expect(byId.embajador).toBe(true);
+        expect(byId.reliquia).toBe(true);
+        expect(byId.vuelta).toBe(true);
+        expect(byId.dejavu).toBe(true);
+        expect(byId.multilateral).toBe(true);
+        expect(byId.patriota).toBe(true);
+        expect(byId.industria_nacional).toBe(true);
+        expect(byId.mercosur).toBe(false);
 
         const emptyAchievements = computeAchievements([]);
+        expect(emptyAchievements).toHaveLength(15);
         emptyAchievements.forEach((a) => {
             expect(a.unlocked).toBe(false);
         });
+    });
+
+    test('computeAchievements unlocks mercosur, eurotrip, fullhouse, buho, cumbre_express, industria_nacional, and milestones', () => {
+        const euroCodes = ['AC', 'AI', 'AK', 'AN', 'AP', 'AW', 'AY', 'BE', 'BF', 'BG'];
+        const items = [
+            ...euroCodes.map((c, idx) => ({
+                id: `e-${idx}`,
+                patente: `${['D', 'C', 'I', 'A', 'M'][idx % 5]}00${idx}${c}X`,
+                date: idx < 3 ? `2026-07-01T0${4 + idx}:00:00.000Z` : `2026-07-0${idx}T15:00:00.000Z`,
+                ...(idx === 0 ? { carMake: 'Chevrolet', carModel: 'Cruze' } : {}),
+            })),
+            { id: 'm1', patente: 'D011AMX', date: '2026-08-01T15:00:00.000Z' },
+            { id: 'm2', patente: 'D012CMX', date: '2026-08-02T15:00:00.000Z' },
+            { id: 'm3', patente: 'D013DDX', date: '2026-08-03T15:00:00.000Z' },
+            { id: 'm4', patente: 'D014ALX', date: '2026-08-04T15:00:00.000Z' },
+        ];
+        const byId = Object.fromEntries(computeAchievements(items).map((a) => [a.id, a.unlocked]));
+        expect(byId.mercosur).toBe(true);
+        expect(byId.eurotrip).toBe(true);
+        expect(byId.fullhouse).toBe(true);
+        expect(byId.buho).toBe(true);
+        expect(byId.cumbre_express).toBe(true);
+        expect(byId.industria_nacional).toBe(true);
+        expect(byId.hito_turista).toBe(true);
+        expect(byId.hito_consul).toBe(false);
+        expect(byId.hito_canciller).toBe(false);
     });
 });
 
@@ -104,7 +137,7 @@ describe('album.js, stats-view.js, and wrapped share card', () => {
         renderAlbum(container, SAMPLE_PATENTES, { onSelectCountry });
 
         expect(container.textContent).toContain('Progreso del Álbum');
-        expect(container.textContent).toContain('Logros (6 / 6)');
+        expect(container.textContent).toContain('Logros (7 / 15)');
         const acTile = container.querySelector('[data-album-code="AC"]');
         expect(acTile).not.toBeNull();
         acTile.click();
@@ -122,7 +155,7 @@ describe('album.js, stats-view.js, and wrapped share card', () => {
 
         const onShareWrapped = jest.fn();
         renderStatsView(container, SAMPLE_PATENTES, { onShareWrapped });
-        expect(container.textContent).toContain('Patriotismo Automotriz');
+        expect(container.textContent).toContain('Patriotismo automotriz');
         expect(container.textContent).toContain('Mercedes-Benz');
         container.querySelector('#share-wrapped-btn').click();
         expect(onShareWrapped).toHaveBeenCalledTimes(1);
@@ -135,7 +168,7 @@ describe('album.js, stats-view.js, and wrapped share card', () => {
         expect(card.style.position).toBe('absolute');
         expect(card.style.overflow).toBe('visible');
         expect(card.textContent).toContain('Resumen Diplomático');
-        expect(card.textContent).toContain('6 / 6');
+        expect(card.textContent).toContain('7 / 15');
         expect(card.textContent).toContain('Mercedes-Benz');
     });
 

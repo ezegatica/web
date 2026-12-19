@@ -127,7 +127,7 @@ function openCarPromptDialog(item, repeatInfo = null) {
                 parts.push(`a ${repeatInfo.distanceKm} km`);
             }
             const detail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-            msg = `🔁 ¡Déjà Vu! Ya la habías visto${detail}. ¿Querés sumar marca y modelo?`;
+            msg = `Ya la habías visto${detail}. ¿Sumar marca y modelo?`;
         }
         subtitle.textContent = msg;
     }
@@ -246,12 +246,12 @@ export function initApp() {
         onUpdated: actualizarLista,
         onAchievementsUnlocked: (ids) => {
             ids.forEach((id) => {
-                showToast(`🏆 ¡Nuevo logro desbloqueado: ${getAchievementLabel(id)}!`);
+                showToast(`Nuevo logro: ${getAchievementLabel(id)}`);
             });
         },
         onAutoJoinedGroups: (groups) => {
             const names = groups.map((g) => g.name).join(', ');
-            showToast(`🏆 ¡Te sumaste automáticamente a: ${names}!`);
+            showToast(`Te sumaste a: ${names}`);
         },
         onAuthChange: (authenticated) => {
             if (authenticated) {
@@ -692,7 +692,7 @@ export function actualizarLista() {
     // Header with general map button, export/import buttons (hidden once cloud sync is active unless devMode), and dev buttons
     let buttonsHtml = '';
     if (patentes.length > 0) {
-        buttonsHtml += `<button id='ver-mapa-general-btn' class="px-3 py-1 bg-green-600 dark:bg-green-700 text-white rounded hover:bg-green-700 dark:hover:bg-green-600">🗺️ Ver todas en mapa</button> `;
+        buttonsHtml += `<button id='ver-mapa-general-btn' class="px-3 py-1 bg-green-600 dark:bg-green-700 text-white rounded hover:bg-green-700 dark:hover:bg-green-600">Ver todas en mapa</button> `;
     }
     if (!isCloudSyncActive() || devMode) {
         if (patentes.length > 0) {
@@ -746,7 +746,7 @@ export function actualizarLista() {
     } else {
         const hasActiveFilter = Boolean(filterSearch || filterCategory !== 'all' || filterChiefOnly || filterCountryCode);
         const categoryOptionsHtml = Object.entries(categories)
-            .map(([k, v]) => `<option value="${k}" ${filterCategory === k ? 'selected' : ''}>${k} — ${escapeHtmlAttr(v)}</option>`)
+            .map(([k, v]) => `<option value="${k}" ${filterCategory === k ? 'selected' : ''}>${k}: ${escapeHtmlAttr(v)}</option>`)
             .join('');
         const countryChipHtml = filterCountryCode
             ? `<button type="button" id="clear-country-filter" class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 hover:bg-primary-200">País: ${escapeHtmlAttr(filterCountryCode)} ✕</button>`
@@ -763,7 +763,7 @@ export function actualizarLista() {
                 </select>
                 <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer select-none px-1">
                     <input type="checkbox" id="filter-chief-only" ${filterChiefOnly ? 'checked' : ''} class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
-                    🎩 Solo Jefes (A)
+                    Solo Jefes (A)
                 </label>
                 ${countryChipHtml}
                 ${hasActiveFilter ? `<button type="button" id="clear-filters-btn" class="text-xs text-gray-500 dark:text-gray-400 hover:underline px-1">Limpiar</button>` : ''}
@@ -906,7 +906,7 @@ export function actualizarLista() {
                 .filter(Boolean)
         ));
         const vehicleBadgeHtml = vehicleLabels.length > 0
-            ? `<div class="mt-1"><span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">🚗 ${escapeHtmlAttr(vehicleLabels.join(' · '))}</span></div>`
+            ? `<div class="mt-1"><span class="inline-flex items-center text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">${escapeHtmlAttr(vehicleLabels.join(', '))}</span></div>`
             : '';
 
         // Create date selector - only if there are multiple captures

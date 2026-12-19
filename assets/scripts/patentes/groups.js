@@ -7,12 +7,21 @@ import { getSyncApiUrl, getSyncAuthToken, getSyncUser } from './sync.js';
 const PENDING_JOIN_KEY = 'patentes_pending_join_code';
 
 const ACHIEVEMENT_LABELS = {
-    embajador: '🎩 El Embajador',
-    reliquia: '🇻🇦 Reliquia',
-    vuelta: '🌍 Vuelta al Mundo',
-    dejavu: '🔁 Déjà Vu',
-    multilateral: '🏛️ Multilateral',
-    patriota: '🚗 Patriota',
+    embajador: 'El Embajador',
+    reliquia: 'Reliquia',
+    mercosur: 'Mercosur',
+    eurotrip: 'Eurotrip',
+    vuelta: 'Vuelta al Mundo',
+    fullhouse: 'Full House',
+    dejavu: 'Déjà Vu',
+    multilateral: 'Multilateral',
+    buho: 'Búho Diplomático',
+    cumbre_express: 'Cumbre Express',
+    patriota: 'Patriota',
+    industria_nacional: 'Industria Nacional',
+    hito_turista: 'Turista',
+    hito_consul: 'Cónsul',
+    hito_canciller: 'Canciller',
 };
 
 let selectedGroupId = null;
@@ -54,9 +63,9 @@ export function buildInviteShareText({ groupName, inviteCode, email = '', origin
     const baseOrigin = origin || (typeof window !== 'undefined' ? window.location.origin : 'https://ezegatica.com');
     const joinUrl = `${baseOrigin}/patentes?join=${encodeURIComponent(inviteCode)}`;
     const greeting = email
-        ? `¡Hola! Te invité (${email}) al grupo "${groupName}" en Patentes Diplomáticas.`
-        : `¡Sumate a mi grupo "${groupName}" en Patentes Diplomáticas!`;
-    return `${greeting}\nCreá tu cuenta o iniciá sesión acá para entrar directo:\n${joinUrl}\nCódigo: ${inviteCode}`;
+        ? `Te invité (${email}) al grupo "${groupName}" en Patentes Diplomáticas.`
+        : `Sumate al grupo "${groupName}" en Patentes Diplomáticas.`;
+    return `${greeting}\nEntrá acá para unirte:\n${joinUrl}\nCódigo: ${inviteCode}`;
 }
 
 async function copyOrShareText(text, showToastFn) {
@@ -71,7 +80,7 @@ async function copyOrShareText(text, showToastFn) {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         try {
             await navigator.clipboard.writeText(text);
-            showToastFn('📋 Invitación copiada al portapapeles');
+            showToastFn('Invitación copiada');
             return;
         } catch { /* fallback below */ }
     }
@@ -81,7 +90,7 @@ async function copyOrShareText(text, showToastFn) {
     ta.select();
     try { document.execCommand('copy'); } catch { /* ignore */ }
     document.body.removeChild(ta);
-    showToastFn('📋 Invitación copiada al portapapeles');
+    showToastFn('Invitación copiada');
 }
 
 async function apiFetch(path, { method = 'GET', body = null } = {}) {
@@ -138,7 +147,7 @@ export async function handlePendingJoinFromUrl({ showToastFn = () => {}, showErr
         });
         try { sessionStorage.removeItem(PENDING_JOIN_KEY); } catch { /* ignore */ }
         selectedGroupId = res.group.id;
-        showToastFn(`🏆 ¡Te sumaste al grupo "${res.group.name}"!`);
+        showToastFn(`Te sumaste a "${res.group.name}"`);
         if (typeof onJoined === 'function') onJoined(res.group);
         return res.group;
     } catch (err) {
@@ -159,13 +168,12 @@ export async function renderGroupsView(container, { showToastFn = () => {}, show
         let pendingCode = '';
         try { pendingCode = sessionStorage.getItem(PENDING_JOIN_KEY) || ''; } catch { /* ignore */ }
         container.innerHTML = `
-            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 text-center space-y-3">
-                <p class="text-3xl">🏆</p>
-                <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100">Grupos y Leaderboard</h2>
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6 text-center space-y-2">
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Grupos y ranking</h2>
                 <p class="text-sm text-gray-600 dark:text-gray-400">
-                    Iniciá sesión desde el botón de cuenta arriba para crear grupos, invitar amigos y competir en el ranking.
+                    Iniciá sesión para crear grupos o sumarte a uno.
                 </p>
-                ${pendingCode ? `<p class="text-xs px-3 py-2 rounded bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300">Tenés una invitación pendiente: <span class="font-mono font-bold">${escapeHtml(pendingCode)}</span>. Apenas entres te sumamos directo.</p>` : ''}
+                ${pendingCode ? `<p class="text-xs px-3 py-2 rounded bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300">Invitación lista: <span class="font-mono font-semibold">${escapeHtml(pendingCode)}</span></p>` : ''}
             </div>
         `;
         return;
@@ -176,7 +184,7 @@ export async function renderGroupsView(container, { showToastFn = () => {}, show
     try {
         const { groups, autoJoinedGroups } = await apiFetch('/api/groups');
         if (Array.isArray(autoJoinedGroups) && autoJoinedGroups.length > 0) {
-            showToastFn(`🏆 ¡Te sumaste automáticamente a ${autoJoinedGroups.map((g) => g.name).join(', ')}!`);
+            showToastFn(`Te sumaste a ${autoJoinedGroups.map((g) => g.name).join(', ')}`);
         }
 
         if (selectedGroupId && !groups.some((g) => g.id === selectedGroupId)) {
@@ -188,39 +196,39 @@ export async function renderGroupsView(container, { showToastFn = () => {}, show
         }
 
         const groupsListHtml = groups.length === 0
-            ? `<p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Todavía no estás en ningún grupo. Creá uno o sumate con un código.</p>`
+            ? `<p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Todavía no estás en ningún grupo.</p>`
             : `<div class="space-y-2">` + groups.map((g) => `
                 <button type="button" data-open-group="${escapeHtml(g.id)}"
-                    class="w-full text-left bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 hover:border-primary-400 dark:hover:border-primary-500 transition flex items-center justify-between gap-2">
+                    class="w-full text-left bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex items-center justify-between gap-2">
                     <div class="min-w-0">
                         <p class="font-semibold text-gray-900 dark:text-gray-100 truncate">${escapeHtml(g.name)}</p>
                         <p class="text-xs text-gray-500 dark:text-gray-400">
-                            ${g.memberCount} miembro(s)${g.pendingCount > 0 ? ` · ${g.pendingCount} pendiente(s)` : ''} · <span class="font-mono">${escapeHtml(g.inviteCode)}</span>
+                            ${g.memberCount} miembro(s)${g.pendingCount > 0 ? `, ${g.pendingCount} pendiente(s)` : ''}
                         </p>
                     </div>
-                    <span class="text-sm text-primary-600 dark:text-primary-400 font-medium shrink-0">Ver →</span>
+                    <span class="text-xs font-mono text-gray-500 dark:text-gray-400 shrink-0">${escapeHtml(g.inviteCode)}</span>
                 </button>
             `).join('') + `</div>`;
 
         container.innerHTML = `
             <div class="space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <form id="create-group-form" class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-2">
-                        <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100">➕ Crear grupo</h3>
+                    <form id="create-group-form" class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-2">
+                        <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Crear grupo</h3>
                         <div class="flex gap-2">
                             <input type="text" id="create-group-name" required minlength="2" maxlength="60"
-                                placeholder="Ej: Cazadores de Palermo"
+                                placeholder="Nombre del grupo"
                                 class="flex-1 min-w-0 px-2.5 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
                             <button type="submit"
                                 class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">Crear</button>
                         </div>
                     </form>
 
-                    <form id="join-group-form" class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-2">
-                        <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100">🔗 Unirme con código</h3>
+                    <form id="join-group-form" class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-2">
+                        <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Unirme con código</h3>
                         <div class="flex gap-2">
                             <input type="text" id="join-group-code" required
-                                placeholder="Ej: palermo-a3f9k2"
+                                placeholder="palermo-a3f9k2"
                                 class="flex-1 min-w-0 px-2.5 py-1.5 text-sm font-mono rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
                             <button type="submit"
                                 class="px-3 py-1.5 text-sm font-medium rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shrink-0">Entrar</button>
@@ -229,7 +237,7 @@ export async function renderGroupsView(container, { showToastFn = () => {}, show
                 </div>
 
                 <div>
-                    <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-2">Tus grupos (${groups.length})</h3>
+                    <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">Tus grupos (${groups.length})</h3>
                     ${groupsListHtml}
                 </div>
             </div>
@@ -270,7 +278,7 @@ export async function renderGroupsView(container, { showToastFn = () => {}, show
             });
         });
     } catch (err) {
-        container.innerHTML = `<div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 text-center text-sm text-red-600 dark:text-red-400">Error al cargar grupos: ${escapeHtml(err instanceof Error ? err.message : 'Desconocido')}</div>`;
+        container.innerHTML = `<div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6 text-center text-sm text-red-600 dark:text-red-400">Error al cargar grupos: ${escapeHtml(err instanceof Error ? err.message : 'Desconocido')}</div>`;
     }
 }
 
@@ -292,21 +300,20 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
             const rank = medals[i] || `#${i + 1}`;
             const avatarHtml = m.avatarUrl
                 ? `<img src="${escapeHtml(m.avatarUrl)}" alt="${escapeHtml(m.displayName)}" class="w-8 h-8 rounded-full object-cover shrink-0">`
-                : `<span class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 flex items-center justify-center font-bold text-xs shrink-0">${escapeHtml((m.displayName || '?').charAt(0).toUpperCase())}</span>`;
+                : `<span class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 flex items-center justify-center font-semibold text-xs shrink-0">${escapeHtml((m.displayName || '?').charAt(0).toUpperCase())}</span>`;
+            const statLine = `${m.uniqueCountries} países, ${m.totalCaptures} capturas, ${m.achievementCount} logros`;
             return `
                 <div class="flex items-center justify-between gap-2 py-2.5 px-2 rounded ${m.isYou ? 'bg-primary-50/70 dark:bg-primary-900/20' : ''}">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="w-6 text-center text-sm font-bold shrink-0">${rank}</span>
+                        <span class="w-6 text-center text-sm font-semibold shrink-0">${rank}</span>
                         ${avatarHtml}
                         <div class="min-w-0">
-                            <p class="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate">${escapeHtml(m.displayName)}${m.isYou ? ' <span class="text-[10px] text-primary-600 dark:text-primary-400">(vos)</span>' : ''}</p>
-                            <p class="text-[11px] text-gray-500 dark:text-gray-400">
-                                🌍 ${m.uniqueCountries} países · 📸 ${m.totalCaptures} · 🎩 ${m.chiefCount} · 🏆 ${m.achievementCount}
-                            </p>
+                            <p class="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate">${escapeHtml(m.displayName)}</p>
+                            <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">${statLine}</p>
                         </div>
                     </div>
-                    <div class="text-right shrink-0">
-                        <div class="text-base font-extrabold text-primary-700 dark:text-primary-400">${m.points}</div>
+                    <div class="text-right shrink-0" title="País/org +10, captura +1, Jefe (A) +5, Reliquia +15, Patriota +5">
+                        <div class="text-base font-semibold text-primary-700 dark:text-primary-400">${m.points}</div>
                         <div class="text-[10px] text-gray-500 dark:text-gray-400">pts</div>
                     </div>
                 </div>
@@ -316,8 +323,8 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
         const pendingBannerHtml = lastPendingInviteBanner && lastPendingInviteBanner.groupId === group.id
             ? `
                 <div class="mt-2 p-2.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <span><strong>${escapeHtml(lastPendingInviteBanner.email)}</strong> todavía no tiene cuenta. Quedó pendiente y se suma solo apenas ingrese.</span>
-                    <button type="button" id="share-pending-banner-btn" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium shrink-0">Copiar / Compartir invitación</button>
+                    <span><strong>${escapeHtml(lastPendingInviteBanner.email)}</strong> quedó pendiente hasta que cree su cuenta.</span>
+                    <button type="button" id="share-pending-banner-btn" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium shrink-0">Compartir invitación</button>
                 </div>
             `
             : '';
@@ -325,14 +332,14 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
         const pendingListHtml = pendingInvites.length > 0
             ? `
                 <div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                    <p class="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1.5">Invitaciones pendientes (${pendingInvites.length})</p>
+                    <p class="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1.5">Pendientes (${pendingInvites.length})</p>
                     <ul class="space-y-1.5">
                         ${pendingInvites.map((inv) => `
                             <li class="flex items-center justify-between gap-2 text-xs">
                                 <span class="text-gray-700 dark:text-gray-300 truncate">${escapeHtml(inv.email)}</span>
                                 <div class="flex gap-1.5 shrink-0">
                                     <button type="button" data-share-invite-email="${escapeHtml(inv.email)}" class="px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300">Compartir</button>
-                                    <button type="button" data-cancel-invite="${escapeHtml(inv.id)}" class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200">✕</button>
+                                    <button type="button" data-cancel-invite="${escapeHtml(inv.id)}" aria-label="Cancelar invitación" class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200">✕</button>
                                 </div>
                             </li>
                         `).join('')}
@@ -341,35 +348,37 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
             `
             : '';
 
-        const activityHtml = activity.length === 0
+        // Show only the 5 most recent events
+        const recentActivity = activity.slice(0, 5);
+        const activityHtml = recentActivity.length === 0
             ? `<p class="text-xs text-gray-500 dark:text-gray-400">Sin actividad todavía.</p>`
-            : `<ul class="space-y-2 text-xs">` + activity.slice(0, 15).map((ev) => {
+            : `<ul class="space-y-2 text-xs">` + recentActivity.map((ev) => {
                 if (ev.type === 'achievement') {
                     return `<li class="flex justify-between gap-2"><span class="text-gray-700 dark:text-gray-300"><strong>${escapeHtml(ev.displayName)}</strong> desbloqueó <strong>${escapeHtml(getAchievementLabel(ev.achievementId))}</strong></span><span class="text-gray-400 shrink-0">${escapeHtml(formatRelativeDate(ev.date))}</span></li>`;
                 }
                 const flag = getFlagForPatente(ev.patente);
                 const car = [ev.carMake, ev.carModel].filter(Boolean).join(' ').trim();
-                return `<li class="flex justify-between gap-2"><span class="text-gray-700 dark:text-gray-300"><strong>${escapeHtml(ev.displayName)}</strong> cazó ${flag.emoji} <strong>${escapeHtml(flag.shortName)}</strong> <span class="font-mono text-gray-500">(${escapeHtml(ev.patente)})</span>${car ? ` · 🚗 ${escapeHtml(car)}` : ''}</span><span class="text-gray-400 shrink-0">${escapeHtml(formatRelativeDate(ev.date))}</span></li>`;
+                return `<li class="flex justify-between gap-2"><span class="text-gray-700 dark:text-gray-300"><strong>${escapeHtml(ev.displayName)}</strong> cazó ${flag.emoji} <strong>${escapeHtml(flag.shortName)}</strong> <span class="font-mono text-gray-500">(${escapeHtml(ev.patente)})</span>${car ? `, ${escapeHtml(car)}` : ''}</span><span class="text-gray-400 shrink-0">${escapeHtml(formatRelativeDate(ev.date))}</span></li>`;
             }).join('') + `</ul>`;
 
         container.innerHTML = `
             <div class="space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <button type="button" id="back-to-groups-btn" class="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">← Mis grupos</button>
-                    <button type="button" id="leave-group-btn" class="text-xs px-2.5 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200">Salir del grupo</button>
+                    <button type="button" id="leave-group-btn" class="text-xs px-2.5 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 hover:bg-red-200">Salir</button>
                 </div>
 
-                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                         <div>
-                            <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100">${escapeHtml(group.name)}</h2>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">Código: <span class="font-mono font-bold text-gray-700 dark:text-gray-200">${escapeHtml(group.inviteCode)}</span></p>
+                            <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">${escapeHtml(group.name)}</h2>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 font-mono">${escapeHtml(group.inviteCode)}</p>
                         </div>
-                        <button type="button" id="share-group-link-btn" class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">📤 Compartir link</button>
+                        <button type="button" id="share-group-link-btn" class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">Compartir link</button>
                     </div>
 
                     <form id="invite-member-form" class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 flex gap-2">
-                        <input type="email" id="invite-email-input" required placeholder="Invitar amigo por email..."
+                        <input type="email" id="invite-email-input" required placeholder="email@amigo.com"
                             class="flex-1 min-w-0 px-2.5 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
                         <button type="submit" class="px-3 py-1.5 text-sm font-medium rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shrink-0">Invitar</button>
                     </form>
@@ -377,9 +386,9 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
                     ${pendingListHtml}
                 </div>
 
-                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">🏆 Ranking</h3>
+                        <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Ranking</h3>
                         <select id="leaderboard-sort" class="text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200">
                             <option value="points" ${leaderboardSort === 'points' ? 'selected' : ''}>Puntos</option>
                             <option value="countries" ${leaderboardSort === 'countries' ? 'selected' : ''}>Países</option>
@@ -390,11 +399,10 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
                     <div class="divide-y divide-gray-200 dark:divide-gray-700">
                         ${leaderboardHtml}
                     </div>
-                    <p class="text-[11px] text-gray-400 mt-3">Puntos: país/org nuevo +10 · captura +1 · Jefe (A) +5 · Reliquia (AA/CC) +15 · Patriota +5.</p>
                 </div>
 
-                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
-                    <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100 mb-3">📣 Actividad reciente</h3>
+                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+                    <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">Actividad reciente</h3>
                     ${activityHtml}
                 </div>
             </div>
@@ -437,13 +445,13 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
                 });
                 if (res.status === 'added') {
                     lastPendingInviteBanner = null;
-                    showToastFn(`✅ ${res.displayName || res.email} agregado al grupo`);
+                    showToastFn(`${res.displayName || res.email} agregado`);
                 } else if (res.status === 'already_member') {
                     lastPendingInviteBanner = null;
-                    showToastFn(`${res.email} ya es miembro del grupo`);
+                    showToastFn(`${res.email} ya está en el grupo`);
                 } else {
                     lastPendingInviteBanner = { groupId, email: res.email };
-                    showToastFn(`📩 ${res.email} quedó pendiente`);
+                    showToastFn(`${res.email} quedó pendiente`);
                 }
                 await renderGroupDetail(container, groupId, { showToastFn, showErrorFn, showConfirmDialogFn });
             } catch (err) {

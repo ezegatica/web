@@ -14,6 +14,49 @@ const HOUR_BUCKETS = [
     { key: 'noche', label: 'Noche (18–24h)', match: (h) => h >= 18 && h < 24 },
 ];
 const ALL_CONTINENTS = ['América', 'Europa', 'Asia', 'África', 'Oceanía'];
+const ALL_CATEGORIES = ['D', 'C', 'I', 'A', 'M'];
+export const MERCOSUR_CODES = ['AM', 'CM', 'DD', 'AL'];
+export const ARGENTINE_MADE_MODELS = new Set([
+    'cruze',
+    'cronos',
+    'hilux',
+    'sw4',
+    'amarok',
+    'taos',
+    'ranger',
+    '208',
+    'partner',
+    'berlingo',
+    'kangoo',
+    'sandero',
+    'sandero stepway',
+    'logan',
+    'alaskan',
+    'frontier',
+    'tracker',
+    'hiace',
+    'sprinter',
+    'vito',
+    'tito',
+    'tita',
+    'siena',
+    'grand siena',
+    'palio',
+    'focus',
+    'suran',
+    'fluence',
+]);
+
+function getArgentinaDateParts(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return null;
+    // Argentina is UTC-3 year-round (no DST)
+    const ar = new Date(ms - 3 * 3600 * 1000);
+    const y = ar.getUTCFullYear();
+    const m = String(ar.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(ar.getUTCDate()).padStart(2, '0');
+    return { dateKey: `${y}-${m}-${d}`, hour: ar.getUTCHours() };
+}
 
 /**
  * Check whether a diplomatic 2-letter code represents an international organization/foundation.
@@ -278,7 +321,7 @@ export function computeStats(patentes) {
 }
 
 /**
- * Compute unlock state and progress text for all 6 diplomatic achievements.
+ * Compute unlock state and progress text for all 15 diplomatic achievements.
  * @param {Array} patentes
  * @param {ReturnType<typeof computeStats>} [precomputedStats]
  */
@@ -293,54 +336,155 @@ export function computeAchievements(patentes, precomputedStats) {
         return plate.startsWith('I') || (code ? isOrgCode(code) : false);
     });
 
+    const mercosurCaptured = MERCOSUR_CODES.filter((c) => stats.countryCounts[c] > 0).length;
+    const euroCaptured = Object.keys(stats.countryCounts).filter(
+        (c) => !isOrgCode(c) && countryFlags[c]?.continent === 'Europa'
+    ).length;
+
+    const seenCategories = new Set();
+    const dayCounts = new Map();
+    let hasBuho = false;
+    let maxSameDay = 0;
+    let hasIndustriaNacional = false;
+
+    for (const item of items) {
+        const plate = String(item?.patente || '').trim().toUpperCase();
+        if (plate.length === 7 && ALL_CATEGORIES.includes(plate.charAt(0))) {
+            seenCategories.add(plate.charAt(0));
+        }
+        const modelClean = typeof item?.carModel === 'string' ? item.carModel.trim().toLowerCase() : '';
+        if (modelClean && ARGENTINE_MADE_MODELS.has(modelClean)) {
+            hasIndustriaNacional = true;
+        }
+        const arParts = getArgentinaDateParts(item?.date);
+        if (arParts) {
+            if (arParts.hour >= 0 && arParts.hour < 6) hasBuho = true;
+            const c = (dayCounts.get(arParts.dateKey) || 0) + 1;
+            dayCounts.set(arParts.dateKey, c);
+            if (c > maxSameDay) maxSameDay = c;
+        }
+    }
+
     return [
         {
             id: 'embajador',
             icon: '🎩',
             title: 'El Embajador',
-            description: 'Capturá una patente terminada en A (Jefe de Misión)',
+            description: 'Patente terminada en A (Jefe de Misión)',
             unlocked: stats.chiefCount > 0,
-            progressText: stats.chiefCount > 0 ? `${stats.chiefCount} capturada(s)` : '0 / 1',
+            progressText: stats.chiefCount > 0 ? `${stats.chiefCount}` : '0 / 1',
         },
         {
             id: 'reliquia',
             icon: '🇻🇦',
             title: 'Reliquia',
-            description: 'Cazá Santa Sede (AA) u Orden de Malta (CC)',
+            description: 'Santa Sede (AA) u Orden de Malta (CC)',
             unlocked: hasReliquia,
-            progressText: hasReliquia ? '¡Conseguida!' : '0 / 1',
+            progressText: hasReliquia ? 'Listo' : '0 / 1',
+        },
+        {
+            id: 'mercosur',
+            icon: '🧉',
+            title: 'Mercosur',
+            description: 'Brasil, Paraguay, Uruguay y Bolivia',
+            unlocked: mercosurCaptured >= MERCOSUR_CODES.length,
+            progressText: `${mercosurCaptured} / ${MERCOSUR_CODES.length}`,
+        },
+        {
+            id: 'eurotrip',
+            icon: '🇪🇺',
+            title: 'Eurotrip',
+            description: '10 países distintos de Europa',
+            unlocked: euroCaptured >= 10,
+            progressText: `${Math.min(euroCaptured, 10)} / 10`,
         },
         {
             id: 'vuelta',
             icon: '🌍',
             title: 'Vuelta al Mundo',
-            description: 'Al menos un país de los 5 continentes',
+            description: 'Un país de los 5 continentes',
             unlocked: stats.continentsCovered.length >= ALL_CONTINENTS.length,
-            progressText: `${stats.continentsCovered.length} / ${ALL_CONTINENTS.length} continentes`,
+            progressText: `${stats.continentsCovered.length} / ${ALL_CONTINENTS.length}`,
+        },
+        {
+            id: 'fullhouse',
+            icon: '🃏',
+            title: 'Full House',
+            description: 'Las 5 categorías (D, C, I, A, M)',
+            unlocked: seenCategories.size >= ALL_CATEGORIES.length,
+            progressText: `${seenCategories.size} / ${ALL_CATEGORIES.length}`,
         },
         {
             id: 'dejavu',
             icon: '🔁',
             title: 'Déjà Vu',
-            description: 'Cruzá exactamente la misma patente 2 o más veces',
+            description: 'La misma patente 2 o más veces',
             unlocked: stats.repeatedPlates.length > 0,
-            progressText: stats.repeatedPlates.length > 0 ? `${stats.repeatedPlates.length} repetida(s)` : '0 / 1',
+            progressText: stats.repeatedPlates.length > 0 ? `${stats.repeatedPlates.length}` : '0 / 1',
         },
         {
             id: 'multilateral',
             icon: '🏛️',
             title: 'Multilateral',
-            description: 'Cazá un organismo internacional (ONU, BID, FMI, etc.)',
+            description: 'Un organismo internacional',
             unlocked: hasMultilateral,
-            progressText: hasMultilateral ? `${stats.uniqueOrgs} org(s)` : '0 / 1',
+            progressText: hasMultilateral ? `${stats.uniqueOrgs}` : '0 / 1',
+        },
+        {
+            id: 'buho',
+            icon: '🦉',
+            title: 'Búho Diplomático',
+            description: 'Captura entre 00:00 y 05:59',
+            unlocked: hasBuho,
+            progressText: hasBuho ? 'Listo' : '0 / 1',
+        },
+        {
+            id: 'cumbre_express',
+            icon: '⚡',
+            title: 'Cumbre Express',
+            description: '3 o más capturas el mismo día',
+            unlocked: maxSameDay >= 3,
+            progressText: `${Math.min(maxSameDay, 3)} / 3`,
         },
         {
             id: 'patriota',
             icon: '🚗',
             title: 'Patriota',
-            description: 'País manejando un auto de su propia nacionalidad',
+            description: 'Auto de la marca de su propio país',
             unlocked: stats.patriotMatches.length > 0,
-            progressText: stats.patriotMatches.length > 0 ? `${stats.patriotMatches.length} coincidencia(s)` : '0 / 1',
+            progressText: stats.patriotMatches.length > 0 ? `${stats.patriotMatches.length}` : '0 / 1',
+        },
+        {
+            id: 'industria_nacional',
+            icon: '🇦🇷',
+            title: 'Industria Nacional',
+            description: 'Auto fabricado en Argentina',
+            unlocked: hasIndustriaNacional,
+            progressText: hasIndustriaNacional ? 'Listo' : '0 / 1',
+        },
+        {
+            id: 'hito_turista',
+            icon: '🥉',
+            title: 'Turista',
+            description: '10 países distintos',
+            unlocked: stats.uniqueCountries >= 10,
+            progressText: `${Math.min(stats.uniqueCountries, 10)} / 10`,
+        },
+        {
+            id: 'hito_consul',
+            icon: '🥈',
+            title: 'Cónsul',
+            description: '25 países distintos',
+            unlocked: stats.uniqueCountries >= 25,
+            progressText: `${Math.min(stats.uniqueCountries, 25)} / 25`,
+        },
+        {
+            id: 'hito_canciller',
+            icon: '🥇',
+            title: 'Canciller',
+            description: '50 países distintos',
+            unlocked: stats.uniqueCountries >= 50,
+            progressText: `${Math.min(stats.uniqueCountries, 50)} / 50`,
         },
     ];
 }

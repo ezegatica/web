@@ -83,9 +83,9 @@
                             placeholder="Ej: D001BGA o BG">
                         <div class="flex gap-2 mt-2 sm:mt-0">
                             <button type="button" id="open-scanner-btn"
-                                class="flex-[1] sm:flex-none inline-flex items-center justify-center gap-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md shadow-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 h-10"
+                                class="flex-[1] sm:flex-none inline-flex items-center justify-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md shadow-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 h-10"
                                 title="Escanear patente con la cámara">
-                                <span aria-hidden="true">📷</span> Escanear
+                                Escanear
                             </button>
                             <button type="submit"
                                 class="flex-[1] sm:flex-none inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 dark:bg-primary-700 dark:hover:bg-primary-600 h-10">
@@ -107,20 +107,20 @@
 
         <div id="patentes-tabs" class="grid grid-cols-2 sm:flex gap-1 bg-gray-200 dark:bg-gray-800 p-1 rounded-lg mb-4" role="tablist">
             <button type="button" data-tab="capturas" role="tab" aria-selected="true"
-                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition bg-white dark:bg-gray-700 text-primary-700 dark:text-primary-300 shadow-sm">
-                📋 Capturas
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 bg-white dark:bg-gray-700 text-primary-700 dark:text-primary-300 shadow-sm">
+                Capturas
             </button>
             <button type="button" data-tab="album" role="tab" aria-selected="false"
-                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
-                🌍 Álbum
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                Álbum
             </button>
             <button type="button" data-tab="stats" role="tab" aria-selected="false"
-                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
-                📊 Estadísticas
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                Estadísticas
             </button>
             <button type="button" data-tab="groups" role="tab" aria-selected="false"
-                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
-                🏆 Grupos
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                Grupos
             </button>
         </div>
 
@@ -343,8 +343,8 @@
     <!-- Dialog for on-device diplomatic license plate camera/photo scanner -->
     <dialog id="scanner-dialog"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-lg mx-auto">
-        <h2 class="text-xl font-bold text-primary-700 dark:text-primary-400 mb-2">Escanear patente diplomática</h2>
-        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Procesamiento 100% local en tu dispositivo (no se suben fotos).</p>
+        <h2 class="text-xl font-bold text-primary-700 dark:text-primary-400 mb-2">Escanear patente</h2>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Se procesa en tu dispositivo.</p>
         <div id="scanner-camera-wrapper" class="scanner-viewport mb-3">
             <video id="scanner-video" class="scanner-video" playsinline muted autoplay></video>
             <div class="scanner-guide">

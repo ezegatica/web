@@ -24,7 +24,7 @@ function buildProgressBar(label, current, total, colorClass) {
                 <span>${current} / ${total} (${pct}%)</span>
             </div>
             <div class="w-full h-2.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                <div class="h-full ${colorClass} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                <div class="h-full ${colorClass} rounded-full transition-[width] duration-150" style="width: ${pct}%"></div>
             </div>
         </div>
     `;
@@ -109,7 +109,7 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
 
             return `
                 <button type="button" data-album-code="${escapeHtml(code)}" data-captured="${captured ? '1' : '0'}"
-                    title="${escapeHtml(captured ? `${flag.shortName} (${code}) — ${count} captura(s)` : `Sin capturar (${code})`)}"
+                    title="${escapeHtml(captured ? `${flag.shortName} (${code}), ${count} captura(s)` : `Sin capturar (${code})`)}"
                     class="relative border rounded-lg p-2 flex flex-col items-center justify-center text-center transition ${tileClasses}"
                     ${captured ? '' : 'disabled'}>
                     ${countBadge}
