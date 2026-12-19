@@ -77,8 +77,8 @@ export function buildShareCard({ patenteValue, isDark }) {
         borderRadius: '16px',
         boxSizing: 'border-box',
         overflow: 'visible',
-        fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-        lineHeight: '1.45',
+        fontFamily: "Arial, Helvetica, sans-serif",
+        lineHeight: '1.4',
     });
 
     // Header
@@ -102,12 +102,58 @@ export function buildShareCard({ patenteValue, isDark }) {
     const title = document.createElement('div');
     Object.assign(title.style, {
         fontSize: '28px',
-        fontWeight: '800',
+        fontWeight: '700',
         color: textPrimary,
         letterSpacing: '0.04em',
+        lineHeight: '36px',
         wordBreak: 'break-word',
+        textAlign: 'center',
     });
-    title.textContent = flag.emoji ? `${flag.emoji} ${cleanPlate}` : cleanPlate;
+
+    if (flag.iso2) {
+        const flagTable = document.createElement('table');
+        Object.assign(flagTable.style, {
+            margin: '0 auto',
+            borderCollapse: 'collapse',
+        });
+        const flagTr = document.createElement('tr');
+        const flagTd = document.createElement('td');
+        Object.assign(flagTd.style, {
+            padding: '0 10px 0 0',
+            verticalAlign: 'middle',
+            lineHeight: '0',
+        });
+        const flagImg = document.createElement('img');
+        flagImg.src = `https://flagcdn.com/w40/${flag.iso2}.png`;
+        flagImg.alt = flag.shortName;
+        flagImg.crossOrigin = 'anonymous';
+        Object.assign(flagImg.style, {
+            display: 'block',
+            width: '32px',
+            height: '22px',
+            borderRadius: '3px',
+            objectFit: 'cover',
+        });
+        flagTd.appendChild(flagImg);
+
+        const textTd = document.createElement('td');
+        Object.assign(textTd.style, {
+            padding: '0',
+            verticalAlign: 'middle',
+            fontSize: '28px',
+            fontWeight: '700',
+            color: textPrimary,
+            letterSpacing: '0.04em',
+            lineHeight: '36px',
+        });
+        textTd.textContent = cleanPlate;
+        flagTr.appendChild(flagTd);
+        flagTr.appendChild(textTd);
+        flagTable.appendChild(flagTr);
+        title.appendChild(flagTable);
+    } else {
+        title.textContent = flag.emoji ? `${flag.emoji} ${cleanPlate}` : cleanPlate;
+    }
 
     header.appendChild(subtitle);
     header.appendChild(title);
@@ -127,35 +173,39 @@ export function buildShareCard({ patenteValue, isDark }) {
             textAlign: 'center',
         });
 
-        const partsRow = document.createElement('div');
-        Object.assign(partsRow.style, {
-            textAlign: 'center',
-            marginBottom: '16px',
-            fontSize: '0',
+        // Use a table with height === lineHeight so html2canvas centers text vertically without baseline shift
+        const partsTable = document.createElement('table');
+        Object.assign(partsTable.style, {
+            margin: '0 auto 16px auto',
+            borderCollapse: 'separate',
+            borderSpacing: '8px 0',
         });
+        const partsTr = document.createElement('tr');
 
         sourceParts.forEach((partEl) => {
-            const pill = document.createElement('span');
-            Object.assign(pill.style, {
-                display: 'inline-block',
-                verticalAlign: 'middle',
+            const td = document.createElement('td');
+            Object.assign(td.style, {
                 backgroundColor: resolvePartColor(partEl, palette),
                 color: '#ffffff',
                 fontSize: '22px',
                 fontWeight: '700',
-                lineHeight: '1.2',
-                padding: '10px 16px',
-                margin: '0 4px',
+                lineHeight: '48px',
+                height: '48px',
+                padding: '0 18px',
                 borderRadius: '8px',
                 letterSpacing: '0.04em',
+                textAlign: 'center',
+                verticalAlign: 'middle',
+                whiteSpace: 'nowrap',
             });
-            pill.textContent = String(partEl.textContent || '').trim();
-            partsRow.appendChild(pill);
+            td.textContent = String(partEl.textContent || '').trim();
+            partsTr.appendChild(td);
         });
 
-        decompBox.appendChild(partsRow);
+        partsTable.appendChild(partsTr);
+        decompBox.appendChild(partsTable);
 
-        // Fixed 4-column legend table so html2canvas keeps dots and labels aligned
+        // Fixed 4-column legend table with nested dot/text cells so html2canvas aligns them exactly
         const legendTable = document.createElement('table');
         Object.assign(legendTable.style, {
             width: '100%',
@@ -173,27 +223,48 @@ export function buildShareCard({ patenteValue, isDark }) {
             const td = document.createElement('td');
             Object.assign(td.style, {
                 textAlign: 'center',
-                fontSize: '12px',
-                color: textMuted,
-                padding: '2px 4px',
+                padding: '2px 2px',
                 verticalAlign: 'middle',
-                whiteSpace: 'nowrap',
             });
-            const dot = document.createElement('span');
+
+            const inner = document.createElement('table');
+            Object.assign(inner.style, {
+                margin: '0 auto',
+                borderCollapse: 'collapse',
+            });
+            const innerTr = document.createElement('tr');
+
+            const dotTd = document.createElement('td');
+            Object.assign(dotTd.style, {
+                padding: '0 6px 0 0',
+                verticalAlign: 'middle',
+                lineHeight: '0',
+            });
+            const dot = document.createElement('div');
             Object.assign(dot.style, {
-                display: 'inline-block',
                 width: '10px',
                 height: '10px',
                 borderRadius: '3px',
                 backgroundColor: color,
-                marginRight: '5px',
-                verticalAlign: 'middle',
             });
-            const text = document.createElement('span');
-            text.style.verticalAlign = 'middle';
-            text.textContent = label;
-            td.appendChild(dot);
-            td.appendChild(text);
+            dotTd.appendChild(dot);
+
+            const labelTd = document.createElement('td');
+            Object.assign(labelTd.style, {
+                padding: '0',
+                verticalAlign: 'middle',
+                fontSize: '12px',
+                lineHeight: '16px',
+                height: '16px',
+                color: textMuted,
+                whiteSpace: 'nowrap',
+            });
+            labelTd.textContent = label;
+
+            innerTr.appendChild(dotTd);
+            innerTr.appendChild(labelTd);
+            inner.appendChild(innerTr);
+            td.appendChild(inner);
             tr.appendChild(td);
         });
         legendTable.appendChild(tr);
@@ -435,7 +506,7 @@ export function buildWrappedShareCard(stats, achievements = [], { isDark = false
         borderRadius: '18px',
         boxSizing: 'border-box',
         overflow: 'visible',
-        fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+        fontFamily: "Arial, Helvetica, sans-serif",
         lineHeight: '1.4',
     });
 
@@ -520,12 +591,28 @@ export function buildWrappedShareCard(stats, achievements = [], { isDark = false
         fontSize: '14px',
     });
 
-    const addLine = (emoji, label, value) => {
+    const addLine = (prefix, label, value, flagIso2 = null) => {
         const row = document.createElement('div');
-        Object.assign(row.style, { marginBottom: '8px', wordBreak: 'break-word' });
+        Object.assign(row.style, { marginBottom: '8px', wordBreak: 'break-word', lineHeight: '20px' });
+        if (flagIso2) {
+            const img = document.createElement('img');
+            img.src = `https://flagcdn.com/w40/${flagIso2}.png`;
+            img.alt = value;
+            img.crossOrigin = 'anonymous';
+            Object.assign(img.style, {
+                display: 'inline-block',
+                width: '20px',
+                height: '14px',
+                borderRadius: '2px',
+                objectFit: 'cover',
+                marginRight: '6px',
+                verticalAlign: '-2px',
+            });
+            row.appendChild(img);
+        }
         const lbl = document.createElement('span');
         lbl.style.color = textMuted;
-        lbl.textContent = `${emoji} ${label}: `;
+        lbl.textContent = flagIso2 ? `${label}: ` : `${prefix} ${label}: `;
         const val = document.createElement('span');
         val.style.fontWeight = '700';
         val.textContent = value;
@@ -536,7 +623,8 @@ export function buildWrappedShareCard(stats, achievements = [], { isDark = false
 
     if (stats.topCountries && stats.topCountries.length > 0) {
         const top = stats.topCountries[0];
-        addLine(top.emoji, 'País #1', `${top.shortName} (${top.count})`);
+        const topFlag = getFlagForPatente(top.code);
+        addLine(top.emoji, 'País #1', `${top.shortName} (${top.count})`, topFlag.iso2);
     }
     if (stats.topMakes && stats.topMakes.length > 0) {
         const topMake = stats.topMakes[0];

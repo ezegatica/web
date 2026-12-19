@@ -127,7 +127,7 @@ function openCarPromptDialog(item, repeatInfo = null) {
                 parts.push(`a ${repeatInfo.distanceKm} km`);
             }
             const detail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-            msg = `Ya la habías visto${detail}. ¿Sumar marca y modelo?`;
+            msg = `🔁 ¡Déjà Vu! Ya la habías visto${detail}. ¿Querés sumar marca y modelo?`;
         }
         subtitle.textContent = msg;
     }

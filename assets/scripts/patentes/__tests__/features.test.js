@@ -309,7 +309,12 @@ describe('detail dialog vehicle row & share card', () => {
         expect(card.style.height).toBe('auto');
         expect(card.textContent).toContain('C013CYA');
         expect(card.textContent).toContain('Chevrolet Cruze');
-        expect(card.querySelectorAll('table td')).toHaveLength(4);
+        expect(card.textContent).toContain('Categoría');
+        expect(card.textContent).toContain('Número');
+        expect(card.textContent).toContain('Código País');
+        expect(card.textContent).toContain('Uso');
+        const flagImg = card.querySelector('img[src*="flagcdn.com/w40/ch.png"]');
+        expect(flagImg).not.toBeNull();
     });
 
     test('initShare passes zero scroll offsets and explicit width to html2canvas', async () => {
