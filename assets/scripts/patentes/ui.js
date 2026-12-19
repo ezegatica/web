@@ -9,18 +9,18 @@ import {
     getFlagIconHtml
 } from './data/flags.js';
 
+const CARTO_API_KEY = 'cb1_5stf_1_699e8ca9ce780c3fc0887a45';
+
 /**
  * Create a CARTO Basemaps tile layer respecting the current light/dark theme.
- * Avoids OpenStreetMap's volunteer tile servers (which block web apps with 403).
+ * Uses the domain-restricted public API key (ezegatica.com / eze.net.ar).
  */
 function getCartoTileLayer() {
     const isDark = document.documentElement.classList.contains('dark');
-    const url = isDark
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+    const stylePath = isDark ? 'dark_all' : 'rastertiles/voyager';
+    const url = `https://basemaps.cartocdn.com/${stylePath}/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`;
 
     return L.tileLayer(url, {
-        subdomains: 'abcd',
         maxZoom: 20,
         attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
     });

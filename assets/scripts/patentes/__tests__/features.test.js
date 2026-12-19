@@ -192,15 +192,15 @@ describe('ui.js CARTO tiles & showAllCapturedMap', () => {
     test('getCartoTileLayer switches between voyager (light) and dark_all (dark)', () => {
         getCartoTileLayer();
         expect(L.tileLayer).toHaveBeenLastCalledWith(
-            'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-            expect.objectContaining({ subdomains: 'abcd' })
+            'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_5stf_1_699e8ca9ce780c3fc0887a45',
+            expect.objectContaining({ maxZoom: 20 })
         );
 
         document.documentElement.classList.add('dark');
         getCartoTileLayer();
         expect(L.tileLayer).toHaveBeenLastCalledWith(
-            'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-            expect.objectContaining({ subdomains: 'abcd' })
+            'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5stf_1_699e8ca9ce780c3fc0887a45',
+            expect.objectContaining({ maxZoom: 20 })
         );
     });
 
