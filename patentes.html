@@ -10,8 +10,12 @@
     <meta name="author" content="Ezequiel Gatica">
     <meta name="keywords" content="patente, diplomática, traductor, auto, país, institución, azul">
     <meta name="robots" content="index, follow">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="theme-color" content="#3498db">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="patentes-manifest.json">
+    <link rel="apple-touch-icon" href="assets/images/logo-128.png">
 
     <!-- Prevent flash of wrong theme -->
     <script>
@@ -33,11 +37,6 @@
     <!-- Load Leaflet JS before our modules -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-
-    <!-- Add html2canvas for screenshot functionality -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"
-        integrity="sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA=="
-        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 
 <body
@@ -78,6 +77,11 @@
                             class="px-2 flex-grow rounded-md border-gray-300 dark:border-gray-700 shadow-sm focus:border-primary-500 focus:ring-primary-500 bg-white dark:bg-gray-700 dark:text-gray-200 text-base h-10 sm:h-auto"
                             placeholder="Ej: D001BGA o BG">
                         <div class="flex gap-2 mt-2 sm:mt-0">
+                            <button type="button" id="open-scanner-btn"
+                                class="flex-[1] sm:flex-none inline-flex items-center justify-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md shadow-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 h-10"
+                                title="Escanear patente con la cámara">
+                                Escanear
+                            </button>
                             <button type="submit"
                                 class="flex-[1] sm:flex-none inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 dark:bg-primary-700 dark:hover:bg-primary-600 h-10">
                                 Traducir
@@ -96,7 +100,31 @@
                 </a>del Ministerio de Relaciones Exteriores y Culto</small>
         </div>
 
-        <div id="patentes-capturadas" class="mt-8"></div>
+        <div id="patentes-tabs" class="grid grid-cols-2 sm:flex gap-1 bg-gray-200 dark:bg-gray-800 p-1 rounded-lg mb-4" role="tablist">
+            <button type="button" data-tab="capturas" role="tab" aria-selected="true"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 bg-white dark:bg-gray-700 text-primary-700 dark:text-primary-300 shadow-sm">
+                Capturas
+            </button>
+            <button type="button" data-tab="album" role="tab" aria-selected="false"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                Álbum
+            </button>
+            <button type="button" data-tab="stats" role="tab" aria-selected="false"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                Estadísticas
+            </button>
+            <button type="button" data-tab="groups" role="tab" aria-selected="false"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                Grupos
+            </button>
+        </div>
+
+        <div id="tab-capturas" role="tabpanel">
+            <div id="patentes-capturadas" class="mt-4"></div>
+        </div>
+        <div id="tab-album" role="tabpanel" class="hidden mt-4"></div>
+        <div id="tab-stats" role="tabpanel" class="hidden mt-4"></div>
+        <div id="tab-groups" role="tabpanel" class="hidden mt-4"></div>
     </div>
 
     <!-- Dialog for displaying errors -->
@@ -159,6 +187,10 @@
             </div>
             <div class="detail-row">
                 <span id="uso-jefe-dialog" class="text-sm text-gray-700 dark:text-gray-400"></span>
+            </div>
+            <div class="detail-row" id="vehiculo-container" style="display: none;">
+                <span class="detail-label font-medium text-gray-600 dark:text-gray-400">Vehículo: </span>
+                <span id="vehiculo-dialog" class="font-semibold dark:text-gray-200"></span>
             </div>
         </div>
         <div class="dialog-footer mt-6 sm:mt-8 flex flex-col sm:flex-row justify-between gap-3">
@@ -247,6 +279,20 @@
                 <input type="number" id="form-lon" step="0.00000001" required
                     class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-primary-500 focus:ring-primary-500 bg-white dark:bg-gray-700 dark:text-gray-200 h-10">
             </div>
+            <div>
+                <label for="form-car-make"
+                    class="block text-sm font-medium text-gray-700 dark:text-gray-300">Marca (opcional):</label>
+                <input type="text" id="form-car-make" list="car-makes-list" autocomplete="off"
+                    placeholder="Ej: Chevrolet"
+                    class="mt-1 px-2 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-primary-500 focus:ring-primary-500 bg-white dark:bg-gray-700 dark:text-gray-200 h-10">
+            </div>
+            <div>
+                <label for="form-car-model"
+                    class="block text-sm font-medium text-gray-700 dark:text-gray-300">Modelo (opcional):</label>
+                <input type="text" id="form-car-model" list="car-models-list" autocomplete="off"
+                    placeholder="Ej: Cruze"
+                    class="mt-1 px-2 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-primary-500 focus:ring-primary-500 bg-white dark:bg-gray-700 dark:text-gray-200 h-10">
+            </div>
             <div class="dialog-buttons flex flex-col sm:flex-row sm:justify-end gap-2 pt-4">
                 <button type="submit"
                     class="order-2 sm:order-1 w-full sm:w-auto px-4 py-2 bg-primary-600 dark:bg-primary-700 text-white rounded-md hover:bg-primary-700 dark:hover:bg-primary-600">Guardar</button>
@@ -254,6 +300,70 @@
                     class="order-1 sm:order-2 w-full sm:w-auto px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-md hover:bg-gray-300 dark:hover:bg-gray-600">Cancelar</button>
             </div>
         </form>
+    </dialog>
+
+    <!-- Dialog for optionally recording car make & model after capturing a plate -->
+    <dialog id="car-prompt-dialog"
+        class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-md mx-auto">
+        <h2 class="text-xl font-bold text-primary-700 dark:text-primary-400 mb-1">Vehículo (opcional)</h2>
+        <p id="car-prompt-subtitle" class="text-sm text-gray-600 dark:text-gray-400 mb-4"></p>
+        <form id="car-prompt-form" class="space-y-4">
+            <div>
+                <label for="car-make-input"
+                    class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Marca</label>
+                <input type="text" id="car-make-input" list="car-makes-list" autocomplete="off"
+                    placeholder="Ej: Toyota, Chevrolet, Mercedes-Benz..."
+                    class="px-2 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-primary-500 focus:ring-primary-500 bg-white dark:bg-gray-700 dark:text-gray-200 h-10">
+            </div>
+            <div>
+                <label for="car-model-input"
+                    class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Modelo</label>
+                <input type="text" id="car-model-input" list="car-models-list" autocomplete="off"
+                    placeholder="Ej: Corolla, Cruze, Clase E..."
+                    class="px-2 block w-full rounded-md border-gray-300 dark:border-gray-600 shadow-sm focus:border-primary-500 focus:ring-primary-500 bg-white dark:bg-gray-700 dark:text-gray-200 h-10">
+            </div>
+            <div class="flex flex-col sm:flex-row sm:justify-end gap-2 pt-2">
+                <button type="submit"
+                    class="order-1 sm:order-2 w-full sm:w-auto px-4 py-2 bg-primary-600 dark:bg-primary-700 text-white rounded-md hover:bg-primary-700 dark:hover:bg-primary-600">Guardar</button>
+                <button type="button" id="skip-car-prompt"
+                    class="order-2 sm:order-1 w-full sm:w-auto px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-md hover:bg-gray-300 dark:hover:bg-gray-600">Omitir</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Shared datalists for car make/model autocomplete -->
+    <datalist id="car-makes-list"></datalist>
+    <datalist id="car-models-list"></datalist>
+
+    <!-- Dialog for on-device diplomatic license plate camera/photo scanner -->
+    <dialog id="scanner-dialog"
+        class="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-lg mx-auto">
+        <h2 class="text-xl font-bold text-primary-700 dark:text-primary-400 mb-2">Escanear patente</h2>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Se procesa en tu dispositivo.</p>
+        <div id="scanner-camera-wrapper" class="scanner-viewport mb-3">
+            <video id="scanner-video" class="scanner-video" playsinline muted autoplay></video>
+            <div class="scanner-guide">
+                <div class="scanner-guide-box"></div>
+            </div>
+        </div>
+        <canvas id="scanner-preview" class="hidden w-full max-h-24 object-contain rounded border border-gray-300 dark:border-gray-600 bg-white mb-3"></canvas>
+        <p id="scanner-status" class="text-sm text-gray-700 dark:text-gray-300 mb-4 text-center">Apuntá a la patente celeste dentro del recuadro</p>
+        <div class="flex flex-col sm:flex-row justify-between gap-2">
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="scanner-capture-btn"
+                    class="flex-1 sm:flex-none px-4 py-2 bg-primary-600 dark:bg-primary-700 text-white rounded-md hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-50">
+                    Capturar y leer
+                </button>
+                <label class="flex-1 sm:flex-none inline-flex items-center justify-center px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-md hover:bg-gray-300 dark:hover:bg-gray-600 cursor-pointer text-sm font-medium">
+                    Subir foto
+                    <input type="file" id="scanner-file-input" accept="image/*" capture="environment" class="hidden">
+                </label>
+            </div>
+            <button type="button" id="close-scanner"
+                class="w-full sm:w-auto px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-md hover:bg-gray-300 dark:hover:bg-gray-600">
+                Cerrar
+            </button>
+        </div>
     </dialog>
 
     <!-- Dev mode toggle button -->

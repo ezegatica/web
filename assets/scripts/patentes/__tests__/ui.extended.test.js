@@ -606,10 +606,10 @@ describe('Extended UI tests', () => {
       // Check that map was created
       expect(L.map).toHaveBeenCalled();
       
-      // Check that the tile layer was added
+      // Check that the tile layer was added using CARTO Basemaps with API key
       expect(L.tileLayer).toHaveBeenCalledWith(
-        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        expect.any(Object)
+        'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_5stf_1_699e8ca9ce780c3fc0887a45',
+        expect.objectContaining({ maxZoom: 20 })
       );
       
       // Check that marker was added
@@ -666,8 +666,8 @@ describe('Extended UI tests', () => {
       
       showMap(locations, 'D123USA');
       
-      // Check that title was set correctly
-      expect(title.textContent).toBe('D123USA - 2 ubicación(es)');
+      // Check that title was set correctly with trajectory distance
+      expect(title.textContent).toBe('D123USA - 2 ubicaciones (776.9 km)');
       
       // Check that map was created
       expect(L.map).toHaveBeenCalled();

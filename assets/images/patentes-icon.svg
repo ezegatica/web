@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Patentes Diplomáticas">
+  <rect width="512" height="512" rx="96" fill="#0f172a"/>
+  <rect x="44" y="148" width="424" height="216" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="10"/>
+  <rect x="64" y="168" width="384" height="34" rx="8" fill="#e2e8f0"/>
+  <text x="256" y="193" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#1e293b" text-anchor="middle" letter-spacing="4">ARGENTINA</text>
+  <rect x="64" y="210" width="384" height="134" rx="14" fill="#2196f3"/>
+  <text x="256" y="302" font-family="monospace, system-ui, sans-serif" font-size="78" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="3">D001AA</text>
+</svg>

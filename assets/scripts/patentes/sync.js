@@ -2,6 +2,7 @@ import { countries } from './data/countries.js';
 import { getRuntimeConfig } from './config.js';
 
 export const PATENTES_STORAGE_KEY = 'patentes';
+export const ACHIEVEMENTS_STORAGE_KEY = 'patentes_achievements';
 export const BACKUP_STORAGE_KEY = 'patentes_pre_sync_backup';
 export const TOMBSTONES_STORAGE_KEY = 'patentes_sync_tombstones';
 export const SYNC_VERSION_KEY = 'patentes_sync_version';
@@ -9,8 +10,44 @@ export const SYNC_DIRTY_KEY = 'patentes_sync_dirty';
 
 let activeWidget = null;
 let activeOnUpdated = null;
+let activeOnAchievementsUnlocked = null;
+let activeOnAutoJoinedGroups = null;
+let activeOnAuthChange = null;
 let syncTimer = null;
 let syncInFlight = null;
+
+export function getServerAchievements() {
+    try {
+        const raw = localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+export async function getSyncAuthToken() {
+    if (!activeWidget || typeof activeWidget.getAccessToken !== 'function') return null;
+    try {
+        return await activeWidget.getAccessToken();
+    } catch {
+        return null;
+    }
+}
+
+export function getSyncUser() {
+    if (!activeWidget || typeof activeWidget.getUser !== 'function') return null;
+    try {
+        return activeWidget.getUser() || null;
+    } catch {
+        return null;
+    }
+}
+
+export function getSyncApiUrl() {
+    return getRuntimeConfig().syncApiUrl;
+}
 
 /**
  * Deterministic ID for legacy captures that don't have a UUID yet.
@@ -48,6 +85,12 @@ export function normalizePatenteItem(item, { isNew = false, nowIso = new Date().
         : computeLegacyId({ ...item, patente, date }));
     const updatedAt = item?.updatedAt || (isNew ? nowIso : date);
     const country = item?.country ?? resolveCountryFromPatente(patente);
+    const carMake = typeof item?.carMake === 'string' && item.carMake.trim()
+        ? item.carMake.trim().slice(0, 80)
+        : null;
+    const carModel = typeof item?.carModel === 'string' && item.carModel.trim()
+        ? item.carModel.trim().slice(0, 80)
+        : null;
 
     return {
         ...item,
@@ -58,6 +101,8 @@ export function normalizePatenteItem(item, { isNew = false, nowIso = new Date().
         date,
         updatedAt,
         country,
+        carMake,
+        carModel,
     };
 }
 
@@ -211,6 +256,10 @@ export async function syncNow({
             localStorage.setItem(SYNC_VERSION_KEY, String(data.version ?? 1));
             localStorage.removeItem(SYNC_DIRTY_KEY);
 
+            if (data.achievements && typeof data.achievements === 'object') {
+                localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(data.achievements));
+            }
+
             // Remove only the tombstones that were actually sent in this request
             if (pendingTombstones.length > 0) {
                 const sentIds = new Set(pendingTombstones.map((t) => t.id));
@@ -226,7 +275,20 @@ export async function syncNow({
             if (typeof onUpdated === 'function') {
                 onUpdated();
             }
-            return { synced: true, version: data.version, count: data.items.length };
+            if (Array.isArray(data.newlyUnlocked) && data.newlyUnlocked.length > 0 && typeof activeOnAchievementsUnlocked === 'function') {
+                activeOnAchievementsUnlocked(data.newlyUnlocked);
+            }
+            if (Array.isArray(data.autoJoinedGroups) && data.autoJoinedGroups.length > 0 && typeof activeOnAutoJoinedGroups === 'function') {
+                activeOnAutoJoinedGroups(data.autoJoinedGroups);
+            }
+            return {
+                synced: true,
+                version: data.version,
+                count: data.items.length,
+                achievements: data.achievements || {},
+                newlyUnlocked: data.newlyUnlocked || [],
+                autoJoinedGroups: data.autoJoinedGroups || [],
+            };
         } catch (err) {
             markSyncDirty();
             const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -263,8 +325,11 @@ function injectWidgetScript(ssoOrigin) {
 /**
  * Mount <gati-sso-widget> into #gati-sso-mount (if present) and wire sync lifecycle.
  */
-export function initSync({ onUpdated } = {}) {
+export function initSync({ onUpdated, onAchievementsUnlocked, onAutoJoinedGroups, onAuthChange } = {}) {
     activeOnUpdated = onUpdated || null;
+    activeOnAchievementsUnlocked = onAchievementsUnlocked || null;
+    activeOnAutoJoinedGroups = onAutoJoinedGroups || null;
+    activeOnAuthChange = onAuthChange || null;
     const mount = document.getElementById('gati-sso-mount');
     if (!mount) return null;
 
@@ -297,13 +362,16 @@ export function initSync({ onUpdated } = {}) {
 
     widget.addEventListener('gati-auth:ready', (e) => {
         registerActions();
-        if (e.detail?.authenticated) {
+        const authenticated = Boolean(e.detail?.authenticated);
+        if (typeof activeOnAuthChange === 'function') activeOnAuthChange(authenticated);
+        if (authenticated) {
             void syncNow();
         }
     });
 
     widget.addEventListener('gati-auth:login', () => {
         registerActions();
+        if (typeof activeOnAuthChange === 'function') activeOnAuthChange(true);
         void syncNow();
     });
 
@@ -312,6 +380,8 @@ export function initSync({ onUpdated } = {}) {
         localStorage.removeItem(SYNC_VERSION_KEY);
         localStorage.removeItem(SYNC_DIRTY_KEY);
         localStorage.removeItem(TOMBSTONES_STORAGE_KEY);
+        localStorage.removeItem(ACHIEVEMENTS_STORAGE_KEY);
+        if (typeof activeOnAuthChange === 'function') activeOnAuthChange(false);
         if (typeof activeOnUpdated === 'function') {
             activeOnUpdated();
         }
@@ -329,6 +399,9 @@ export function initSync({ onUpdated } = {}) {
 export function _resetSyncStateForTests() {
     activeWidget = null;
     activeOnUpdated = null;
+    activeOnAchievementsUnlocked = null;
+    activeOnAutoJoinedGroups = null;
+    activeOnAuthChange = null;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = null;
     syncInFlight = null;

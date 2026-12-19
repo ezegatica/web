@@ -1,0 +1,28 @@
+{
+  "name": "Traductor de Patentes Diplomáticas",
+  "short_name": "Patentes",
+  "description": "Identificá, escaneá y coleccioná patentes diplomáticas de Argentina",
+  "start_url": "/patentes",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#3498db",
+  "icons": [
+    {
+      "src": "assets/images/patentes-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/images/logo-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/images/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

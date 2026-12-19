@@ -1,6 +1,72 @@
 /**
  * UI utility functions for the patentes application
  */
+import { categories } from './data/categories.js';
+import {
+    extractCountryCodeFromPatente,
+    getFlagForCode,
+    getFlagForPatente,
+    getFlagIconHtml
+} from './data/flags.js';
+import { haversineDistanceKm } from './stats.js';
+
+const CARTO_API_KEY = 'cb1_5stf_1_699e8ca9ce780c3fc0887a45';
+
+/**
+ * Create a CARTO Basemaps tile layer respecting the current light/dark theme.
+ * Uses the domain-restricted public API key (ezegatica.com / eze.net.ar).
+ */
+function getCartoTileLayer() {
+    const isDark = document.documentElement.classList.contains('dark');
+    const stylePath = isDark ? 'dark_all' : 'rastertiles/voyager';
+    const url = `https://basemaps.cartocdn.com/${stylePath}/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`;
+
+    return L.tileLayer(url, {
+        maxZoom: 20,
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    });
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatCaptureDate(dateValue) {
+    if (!dateValue) return 'Fecha desconocida';
+    return new Date(dateValue).toLocaleString('es-AR', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    });
+}
+
+function computeDynamicMaxZoom(bounds, count) {
+    if (count <= 1) return 16;
+    const distance = bounds.getSouthWest().distanceTo(bounds.getNorthEast());
+    if (distance < 500) return 16;
+    if (distance < 1000) return 15;
+    if (distance < 3000) return 15;
+    if (distance < 10000) return 14;
+    if (distance < 50000) return 12;
+    if (distance < 200000) return 8;
+    if (distance < 1000000) return 5;
+    if (distance < 5000000) return 4;
+    if (distance < 10000000) return 2;
+    return 1;
+}
+
+function buildVehicleText(item) {
+    const parts = [item?.carMake, item?.carModel].filter(Boolean).map((p) => String(p).trim()).filter(Boolean);
+    return parts.join(' ');
+}
 
 /**
  * Shows an error dialog with the specified message
@@ -166,58 +232,47 @@ function showMap(locations, patente) {
     // Initialize Leaflet map
     const map = L.map('leaflet-map');
 
-    // Use standard OpenStreetMap tile layer
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+    // Use CARTO Basemaps (light/dark aware) to avoid OSM 403 blocks
+    getCartoTileLayer().addTo(map);
 
-    // Create a feature group to hold all markers
+    // Create bounds to fit all markers
     const bounds = L.latLngBounds();
+    const flag = getFlagForPatente(patente);
 
-    // Add markers to the feature group
+    // Add markers to the map
     locations.forEach((loc, index) => {
         const latlng = L.latLng(loc.lat, loc.lon);
         bounds.extend(latlng);
-        // Format the date nicely for the popup
-        const captureDate = loc.date ?
-            new Date(loc.date).toLocaleString('es-AR', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false
-            }) : 'Fecha desconocida';
+        const captureDate = formatCaptureDate(loc.date);
+        const vehicle = buildVehicleText(loc);
+        const vehicleLine = vehicle ? `<br>🚗 ${escapeHtml(vehicle)}` : '';
 
         L.marker([loc.lat, loc.lon])
             .addTo(map)
-            .bindPopup(`#${index + 1} - Capturado: ${captureDate}`);
+            .bindPopup(`${flag.emoji} #${index + 1} - Capturado: ${escapeHtml(captureDate)}${vehicleLine}`);
     });
 
-    // Calculate dynamic maxZoom based on the distance between points
-    let dynamicMaxZoom = 18; // Default value
-    let distance = -1;
-
+    // If the same plate was seen multiple times, draw a dashed trajectory line & show total distance
     if (locations.length > 1) {
-        // Calculate the diagonal distance of the bounds in meters
-        distance = bounds.getSouthWest().distanceTo(bounds.getNorthEast());
-
-        // Adjust zoom based on distance
-        if (distance < 500) dynamicMaxZoom = 16;       // <500m: very close
-        else if (distance < 1000) dynamicMaxZoom = 15; // <1km
-        else if (distance < 3000) dynamicMaxZoom = 15; // <3km
-        else if (distance < 10000) dynamicMaxZoom = 14; // <10km
-        else if (distance < 50000) dynamicMaxZoom = 12; // <50km
-        else if (distance < 200000) dynamicMaxZoom = 8; // <200km
-        else if (distance < 1000000) dynamicMaxZoom = 5; // <1000km
-        else if (distance < 5000000) dynamicMaxZoom = 4; // <5000km
-        else if (distance < 10000000) dynamicMaxZoom = 2; // <10000km
-        else dynamicMaxZoom = 1; // Very distant points
-    } else {
-        // For single location, use higher zoom
-        dynamicMaxZoom = 16;
+        const sorted = [...locations].sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0));
+        let totalKm = 0;
+        for (let i = 1; i < sorted.length; i++) {
+            const d = haversineDistanceKm(sorted[i - 1].lat, sorted[i - 1].lon, sorted[i].lat, sorted[i].lon);
+            if (d !== null) totalKm += d;
+        }
+        if (typeof L.polyline === 'function') {
+            L.polyline(
+                sorted.map((loc) => [loc.lat, loc.lon]),
+                { color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.75 }
+            ).addTo(map);
+        }
+        if (totalKm >= 0.05) {
+            title.textContent = `${patente} - ${locations.length} ubicaciones (${totalKm.toFixed(1)} km)`;
+        }
     }
+
+    // Calculate dynamic maxZoom based on the distance between points
+    const dynamicMaxZoom = computeDynamicMaxZoom(bounds, locations.length);
 
     // Fit the map to the computed bounds with padding
     map.fitBounds(bounds, { padding: [100, 100], maxZoom: dynamicMaxZoom });
@@ -228,6 +283,95 @@ function showMap(locations, patente) {
     }, 100);
 
     // Show dialog and clean up map on dialog close
+    dialog.showModal();
+    const closeHandler = () => {
+        map.remove();
+        dialog.removeEventListener('close', closeHandler);
+    };
+    dialog.addEventListener('close', closeHandler);
+}
+
+/**
+ * Shows a map dialog displaying ALL captured license plates with country flag markers.
+ * @param {Array} patentes - Captured plate objects
+ */
+function showAllCapturedMap(patentes) {
+    const valid = (Array.isArray(patentes) ? patentes : []).filter(
+        (item) => Number.isFinite(Number(item?.lat)) && Number.isFinite(Number(item?.lon))
+    );
+
+    if (valid.length === 0) {
+        showInfoDialog('Sin ubicaciones', 'No hay patentes capturadas con coordenadas válidas para mostrar en el mapa.');
+        return;
+    }
+
+    const dialog = document.getElementById('map-dialog');
+    const container = document.getElementById('map-container');
+    const title = document.getElementById('map-title');
+
+    title.textContent = `Mapa de patentes capturadas (${valid.length})`;
+
+    container.innerHTML = '';
+    const mapDiv = document.createElement('div');
+    mapDiv.id = 'leaflet-map';
+    mapDiv.style.width = '100%';
+    mapDiv.style.height = '100%';
+    container.appendChild(mapDiv);
+
+    const map = L.map('leaflet-map');
+    getCartoTileLayer().addTo(map);
+
+    const bounds = L.latLngBounds();
+
+    valid.forEach((item) => {
+        const lat = Number(item.lat);
+        const lon = Number(item.lon);
+        const latlng = L.latLng(lat, lon);
+        bounds.extend(latlng);
+
+        const patenteCode = String(item.patente || '').toUpperCase();
+        const countryCode = extractCountryCodeFromPatente(patenteCode);
+        const flag = getFlagForCode(countryCode);
+        const flagHtml = getFlagIconHtml(countryCode);
+        const categoryChar = patenteCode.length === 7 ? patenteCode.charAt(0) : null;
+        const categoryName = categoryChar ? categories[categoryChar] : null;
+        const captureDate = formatCaptureDate(item.date);
+        const vehicle = buildVehicleText(item);
+
+        const markerOptions = typeof L.divIcon === 'function'
+            ? {
+                icon: L.divIcon({
+                    className: 'flag-map-marker-wrapper',
+                    html: `<div class="flag-map-marker" title="${escapeHtml(patenteCode)} - ${escapeHtml(flag.shortName)}">${flagHtml}</div>`,
+                    iconSize: [34, 34],
+                    iconAnchor: [17, 17],
+                    popupAnchor: [0, -18]
+                })
+            }
+            : undefined;
+
+        const popupLines = [
+            `<div style="min-width:160px;line-height:1.4">`,
+            `<strong>${flag.emoji} ${escapeHtml(flag.shortName)}</strong><br>`,
+            `<span style="font-family:monospace;font-weight:700">${escapeHtml(patenteCode)}</span>`,
+            categoryName ? `<br><span style="font-size:12px;opacity:0.85">${escapeHtml(categoryName)}</span>` : '',
+            `<br><span style="font-size:12px">📅 ${escapeHtml(captureDate)}</span>`,
+            vehicle ? `<br><span style="font-size:12px">🚗 ${escapeHtml(vehicle)}</span>` : '',
+            `</div>`
+        ].join('');
+
+        L.marker([lat, lon], markerOptions)
+            .addTo(map)
+            .bindPopup(popupLines);
+    });
+
+    const dynamicMaxZoom = computeDynamicMaxZoom(bounds, valid.length);
+    map.fitBounds(bounds, { padding: [60, 60], maxZoom: dynamicMaxZoom });
+
+    setTimeout(() => {
+        map.invalidateSize();
+    }, 100);
+
     dialog.showModal();
     const closeHandler = () => {
         map.remove();
@@ -268,4 +412,32 @@ function setupThemeToggle() {
     });
 }
 
-export { setupThemeToggle, showError, showInfoDialog, showConfirmDialog, showMap };
+/**
+ * Show a non-blocking toast notification at the bottom of the screen.
+ * @param {string} message
+ * @param {number} [durationMs=3800]
+ */
+function showToast(message, durationMs = 3800) {
+    if (!document.body) return;
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92vw] max-w-sm pointer-events-none';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 text-sm font-medium px-4 py-2.5 rounded-lg shadow-lg text-center transition-opacity duration-300 pointer-events-auto';
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 300);
+    }, durationMs);
+}
+
+export { setupThemeToggle, showError, showInfoDialog, showConfirmDialog, showMap, showAllCapturedMap, getCartoTileLayer, showToast };
