@@ -1,8 +1,119 @@
 import { countries } from './data/countries.js';
 import { categories } from './data/categories.js';
-import { showError, showInfoDialog, showConfirmDialog, showMap, setupThemeToggle } from './ui.js';
+import { getFlagForPatente } from './data/flags.js';
+import { getCarMakes, getModelsForMake } from './data/cars.js';
+import { showError, showInfoDialog, showConfirmDialog, showMap, showAllCapturedMap, setupThemeToggle } from './ui.js';
 import { initShare } from './share.js';
+import { initScanner } from './scanner.js';
 import { initSync, isCloudSyncActive, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
+
+function escapeHtmlAttr(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function populateCarMakesDatalist() {
+    const datalist = document.getElementById('car-makes-list');
+    if (!datalist) return;
+    datalist.innerHTML = '';
+    getCarMakes().forEach((make) => {
+        const opt = document.createElement('option');
+        opt.value = make;
+        datalist.appendChild(opt);
+    });
+}
+
+function populateCarModelsDatalist(make) {
+    const datalist = document.getElementById('car-models-list');
+    if (!datalist) return;
+    datalist.innerHTML = '';
+    getModelsForMake(make).forEach((model) => {
+        const opt = document.createElement('option');
+        opt.value = model;
+        datalist.appendChild(opt);
+    });
+}
+
+function setupCarPromptHandlers() {
+    populateCarMakesDatalist();
+
+    const makeInput = document.getElementById('car-make-input');
+    const formMakeInput = document.getElementById('form-car-make');
+    if (makeInput) {
+        const updateModels = () => populateCarModelsDatalist(makeInput.value);
+        makeInput.addEventListener('input', updateModels);
+        makeInput.addEventListener('change', updateModels);
+    }
+    if (formMakeInput) {
+        const updateModels = () => populateCarModelsDatalist(formMakeInput.value);
+        formMakeInput.addEventListener('input', updateModels);
+        formMakeInput.addEventListener('change', updateModels);
+    }
+
+    const carForm = document.getElementById('car-prompt-form');
+    const carDialog = document.getElementById('car-prompt-dialog');
+    const skipBtn = document.getElementById('skip-car-prompt');
+
+    if (skipBtn && carDialog) {
+        skipBtn.addEventListener('click', () => {
+            carDialog.close();
+        });
+    }
+
+    if (carForm && carDialog) {
+        carForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const targetId = carForm.dataset.itemId;
+            const carMake = (document.getElementById('car-make-input')?.value || '').trim().slice(0, 80) || null;
+            const carModel = (document.getElementById('car-model-input')?.value || '').trim().slice(0, 80) || null;
+
+            if (targetId && (carMake || carModel)) {
+                const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
+                const idx = patentes.findIndex((item) => item.id === targetId);
+                if (idx !== -1) {
+                    patentes[idx] = normalizePatenteItem({
+                        ...patentes[idx],
+                        carMake,
+                        carModel,
+                        updatedAt: new Date().toISOString()
+                    });
+                    localStorage.setItem('patentes', JSON.stringify(patentes));
+                    scheduleSync();
+                    actualizarLista();
+                }
+            }
+
+            carDialog.close();
+        });
+    }
+}
+
+function openCarPromptDialog(item) {
+    const carDialog = document.getElementById('car-prompt-dialog');
+    const carForm = document.getElementById('car-prompt-form');
+    const subtitle = document.getElementById('car-prompt-subtitle');
+    const makeInput = document.getElementById('car-make-input');
+    const modelInput = document.getElementById('car-model-input');
+
+    if (!carDialog || !carForm) {
+        showInfoDialog("Éxito", "Patente capturada con éxito");
+        return;
+    }
+
+    carForm.dataset.itemId = item.id || '';
+    if (subtitle) {
+        subtitle.textContent = `✓ Patente ${item.patente} capturada. ¿Querés sumar marca y modelo del auto?`;
+    }
+    if (makeInput) makeInput.value = '';
+    if (modelInput) modelInput.value = '';
+    populateCarModelsDatalist('');
+
+    carDialog.showModal();
+}
 
 // State variables
 let devMode = false;
@@ -15,6 +126,7 @@ export function initApp() {
     // Setup event listeners
     setupFormHandlers();
     setupDialogHandlers();
+    setupCarPromptHandlers();
     setupDevModeHandlers();
     setupThemeToggle();
 
@@ -34,6 +146,17 @@ export function initApp() {
     initShare({
         showErrorFn: showError,
         showInfoDialogFn: showInfoDialog
+    });
+
+    // Initialize on-device camera/photo plate scanner (no-op if DOM absent)
+    initScanner({
+        onDetected: (plate) => {
+            const patenteInput = document.getElementById('patente');
+            const form = document.getElementById('form-patente');
+            if (patenteInput) patenteInput.value = plate;
+            if (form) form.dispatchEvent(new Event('submit'));
+        },
+        showErrorFn: showError
     });
 
     // Initialize cloud sync & SSO widget (no-op if #gati-sso-mount is absent)
@@ -398,22 +521,21 @@ export function handleCapturar() {
 function addPatente(patente, lat, lon) {
     const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
 
-    patentes.push(
-        normalizePatenteItem(
-            {
-                patente,
-                lat,
-                lon,
-                date: new Date().toISOString()
-            },
-            { isNew: true }
-        )
+    const newItem = normalizePatenteItem(
+        {
+            patente,
+            lat,
+            lon,
+            date: new Date().toISOString()
+        },
+        { isNew: true }
     );
+    patentes.push(newItem);
     localStorage.setItem('patentes', JSON.stringify(patentes));
     scheduleSync();
-    showInfoDialog("Éxito", "Patente capturada con éxito");
-
     actualizarLista();
+    openCarPromptDialog(newItem);
+    return newItem.id;
 }
 
 /**
@@ -423,11 +545,14 @@ export function actualizarLista() {
     const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
     const list = document.getElementById('patentes-capturadas');
 
-    // Header with export/import buttons (hidden once cloud sync is active unless devMode) and dev buttons
+    // Header with general map button, export/import buttons (hidden once cloud sync is active unless devMode), and dev buttons
     let buttonsHtml = '';
+    if (patentes.length > 0) {
+        buttonsHtml += `<button id='ver-mapa-general-btn' class="px-3 py-1 bg-green-600 dark:bg-green-700 text-white rounded hover:bg-green-700 dark:hover:bg-green-600">🗺️ Ver todas en mapa</button> `;
+    }
     if (!isCloudSyncActive() || devMode) {
         if (patentes.length > 0) {
-            buttonsHtml = `<button id='exportar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600">Exportar</button> `;
+            buttonsHtml += `<button id='exportar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600">Exportar</button> `;
         }
         buttonsHtml += `<button id='importar-btn' class="px-3 py-1 bg-primary-600 dark:bg-primary-700 text-white rounded hover:bg-primary-700 dark:hover:bg-primary-600 ml-2">Importar</button>`;
     }
@@ -463,11 +588,13 @@ export function actualizarLista() {
 
     // Add event listeners for buttons
     setTimeout(() => {
+        const verMapaGeneralBtn = document.getElementById('ver-mapa-general-btn');
         const exportarBtn = document.getElementById('exportar-btn');
         const importarBtn = document.getElementById('importar-btn');
         const crearBtn = document.getElementById('crear-btn');
         const eliminarTodoBtn = document.getElementById('eliminar-todo-btn');
 
+        if (verMapaGeneralBtn) verMapaGeneralBtn.addEventListener('click', () => showAllCapturedMap(patentes));
         if (exportarBtn) exportarBtn.addEventListener('click', exportarPatentes);
         if (importarBtn) importarBtn.addEventListener('click', mostrarImportarDialog);
         if (crearBtn) crearBtn.addEventListener('click', mostrarCrearPatenteDialog);
@@ -499,12 +626,24 @@ export function actualizarLista() {
         const li = document.createElement('li');
         li.classList.add('py-4');
 
-        // Store all coordinates data as JSON in data attribute
+        // Store all coordinates & vehicle data as JSON in data attribute
         const locationData = JSON.stringify(patenteInstances.map(item => ({
             lat: item.lat,
             lon: item.lon,
-            date: item.date
+            date: item.date,
+            carMake: item.carMake || null,
+            carModel: item.carModel || null
         })));
+        const safeLocationData = escapeHtmlAttr(locationData);
+        const flag = getFlagForPatente(patenteValue);
+        const vehicleLabels = Array.from(new Set(
+            patenteInstances
+                .map((item) => [item.carMake, item.carModel].filter(Boolean).join(' ').trim())
+                .filter(Boolean)
+        ));
+        const vehicleBadgeHtml = vehicleLabels.length > 0
+            ? `<div class="mt-1"><span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">🚗 ${escapeHtmlAttr(vehicleLabels.join(' · '))}</span></div>`
+            : '';
 
         // Create date selector - only if there are multiple captures
         let dateSelectHtml = '';
@@ -525,7 +664,7 @@ export function actualizarLista() {
             dateSelectHtml = `
                 <div class="flex items-center mt-2">
                     <label for="date-select-${patenteValue}" class="text-sm text-gray-500 dark:text-gray-400 mr-2">Fecha:</label>
-                    <select id="date-select-${patenteValue}" class="text-sm border border-gray-300 dark:border-gray-600 rounded py-1 px-2 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200" data-patente="${patenteValue}" data-locations='${locationData}'>
+                    <select id="date-select-${patenteValue}" class="text-sm border border-gray-300 dark:border-gray-600 rounded py-1 px-2 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200" data-patente="${patenteValue}" data-locations="${safeLocationData}">
                         ${dateOptions}
                     </select>
                 </div>
@@ -552,10 +691,10 @@ export function actualizarLista() {
         let buttonsHtml = `
             <div class="flex flex-wrap gap-2 mt-2" id="buttons-container-${patenteValue}">
                 <button type="button" id="ver-detalle" data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-primary-100 dark:bg-primary-700/30 text-primary-700 dark:text-primary-300 rounded hover:bg-primary-200 dark:hover:bg-primary-700/50 transition-colors">Ver detalle</button>
-                <button type="button" id="ver-mapa" data-locations='${locationData}' data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-green-100 dark:bg-green-800/30 text-green-700 dark:text-green-400 rounded hover:bg-green-200 dark:hover:bg-green-800/50 transition-colors">Ver en mapa</button>
+                <button type="button" id="ver-mapa" data-locations="${safeLocationData}" data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-green-100 dark:bg-green-800/30 text-green-700 dark:text-green-400 rounded hover:bg-green-200 dark:hover:bg-green-800/50 transition-colors">Ver en mapa</button>
                 <button type="button" id="eliminar-grupo" data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-red-100 dark:bg-red-800/30 text-red-700 dark:text-red-400 rounded hover:bg-red-200 dark:hover:bg-red-800/50 transition-colors">${patenteInstances.length > 1 ? 'Eliminar todos' : 'Eliminar'}</button>
                 ${devMode && patenteInstances.length === 1 ?
-                `<button type="button" id="editar" data-patente="${patenteInstances[0].patente}" data-lat="${patenteInstances[0].lat}" data-lon="${patenteInstances[0].lon}" class="dev-button px-2 py-1 text-xs rounded hover:opacity-80" style="background-color: var(--dev-background-color); border: 1px solid var(--dev-border-color); color: var(--dev-text-color);">Editar</button>`
+                `<button type="button" id="editar" data-patente="${patenteInstances[0].patente}" data-lat="${patenteInstances[0].lat}" data-lon="${patenteInstances[0].lon}" data-car-make="${escapeHtmlAttr(patenteInstances[0].carMake || '')}" data-car-model="${escapeHtmlAttr(patenteInstances[0].carModel || '')}" class="dev-button px-2 py-1 text-xs rounded hover:opacity-80" style="background-color: var(--dev-background-color); border: 1px solid var(--dev-border-color); color: var(--dev-text-color);">Editar</button>`
                 : ''}
             </div>
         `;
@@ -563,7 +702,8 @@ export function actualizarLista() {
         li.innerHTML = `
             <div class="flex flex-col md:flex-row md:items-center justify-between">
                 <div>
-                    <p class="font-medium text-gray-900 dark:text-gray-100">${patenteValue.toUpperCase()}</p>
+                    <p class="font-medium text-gray-900 dark:text-gray-100"><span aria-hidden="true">${flag.emoji}</span> ${patenteValue.toUpperCase()}</p>
+                    ${vehicleBadgeHtml}
                     ${dateSelectHtml}
                 </div>
                 <div class="mt-3 md:mt-0">
@@ -596,7 +736,9 @@ export function actualizarLista() {
                     verMapaBtn.dataset.locations = JSON.stringify([{
                         lat: selectedInstance.lat,
                         lon: selectedInstance.lon,
-                        date: selectedInstance.date
+                        date: selectedInstance.date,
+                        carMake: selectedInstance.carMake || null,
+                        carModel: selectedInstance.carModel || null
                     }]);
 
                     // Change delete button to delete just this instance
@@ -617,6 +759,8 @@ export function actualizarLista() {
                             editarBtn.dataset.patente = selectedInstance.patente;
                             editarBtn.dataset.lat = selectedInstance.lat;
                             editarBtn.dataset.lon = selectedInstance.lon;
+                            editarBtn.dataset.carMake = selectedInstance.carMake || '';
+                            editarBtn.dataset.carModel = selectedInstance.carModel || '';
                             editarBtn.textContent = 'Editar';
                             buttonsContainer.appendChild(editarBtn);
                         } else {
@@ -624,6 +768,8 @@ export function actualizarLista() {
                             editarBtn.dataset.patente = selectedInstance.patente;
                             editarBtn.dataset.lat = selectedInstance.lat;
                             editarBtn.dataset.lon = selectedInstance.lon;
+                            editarBtn.dataset.carMake = selectedInstance.carMake || '';
+                            editarBtn.dataset.carModel = selectedInstance.carModel || '';
                             editarBtn.style.display = 'block';
                         }
                     }
@@ -807,7 +953,9 @@ function handleListClick(event) {
         const patente = target.dataset.patente;
         const lat = parseFloat(target.dataset.lat);
         const lon = parseFloat(target.dataset.lon);
-        mostrarEditarPatenteDialog(patente, lat, lon);
+        const carMake = target.dataset.carMake || '';
+        const carModel = target.dataset.carModel || '';
+        mostrarEditarPatenteDialog(patente, lat, lon, carMake, carModel);
     }
 }
 
@@ -891,6 +1039,11 @@ export function mostrarCrearPatenteDialog() {
     document.getElementById('form-patente-id').value = '';
     document.getElementById('form-lat').value = '';
     document.getElementById('form-lon').value = '';
+    const formCarMake = document.getElementById('form-car-make');
+    const formCarModel = document.getElementById('form-car-model');
+    if (formCarMake) formCarMake.value = '';
+    if (formCarModel) formCarModel.value = '';
+    populateCarModelsDatalist('');
 
     // Set form title and action
     title.textContent = 'Crear Nueva Patente';
@@ -904,8 +1057,10 @@ export function mostrarCrearPatenteDialog() {
  * @param {string} patente - License plate number
  * @param {number} lat - Latitude
  * @param {number} lon - Longitude
+ * @param {string} [carMake=''] - Optional car make
+ * @param {string} [carModel=''] - Optional car model
  */
-export function mostrarEditarPatenteDialog(patente, lat, lon) {
+export function mostrarEditarPatenteDialog(patente, lat, lon, carMake = '', carModel = '') {
     const dialog = document.getElementById('patente-form-dialog');
     const form = document.getElementById('patente-form');
     const title = document.getElementById('patente-form-title');
@@ -914,6 +1069,11 @@ export function mostrarEditarPatenteDialog(patente, lat, lon) {
     document.getElementById('form-patente-id').value = patente;
     document.getElementById('form-lat').value = lat;
     document.getElementById('form-lon').value = lon;
+    const formCarMake = document.getElementById('form-car-make');
+    const formCarModel = document.getElementById('form-car-model');
+    if (formCarMake) formCarMake.value = carMake;
+    if (formCarModel) formCarModel.value = carModel;
+    populateCarModelsDatalist(carMake);
 
     // Set form title and action
     title.textContent = 'Editar Patente';
@@ -934,6 +1094,10 @@ function guardarPatente(event) {
     const patenteValue = document.getElementById('form-patente-id').value.trim();
     const lat = parseFloat(document.getElementById('form-lat').value);
     const lon = parseFloat(document.getElementById('form-lon').value);
+    const formCarMake = document.getElementById('form-car-make');
+    const formCarModel = document.getElementById('form-car-model');
+    const carMake = formCarMake ? formCarMake.value.trim().slice(0, 80) || null : undefined;
+    const carModel = formCarModel ? formCarModel.value.trim().slice(0, 80) || null : undefined;
 
     if (!patenteValue || isNaN(lat) || isNaN(lon)) {
         showError('Todos los campos son obligatorios');
@@ -950,6 +1114,8 @@ function guardarPatente(event) {
                     patente: patenteValue,
                     lat,
                     lon,
+                    carMake: carMake ?? null,
+                    carModel: carModel ?? null,
                     date: new Date().toISOString()
                 },
                 { isNew: true }
@@ -968,6 +1134,8 @@ function guardarPatente(event) {
                     patente: patenteValue,
                     lat,
                     lon,
+                    carMake: carMake !== undefined ? carMake : (oldPatente.carMake ?? null),
+                    carModel: carModel !== undefined ? carModel : (oldPatente.carModel ?? null),
                     date: oldPatente.date, // Keep original date
                     updatedAt: new Date().toISOString(),
                     country: null

@@ -606,10 +606,10 @@ describe('Extended UI tests', () => {
       // Check that map was created
       expect(L.map).toHaveBeenCalled();
       
-      // Check that the tile layer was added
+      // Check that the tile layer was added using CARTO Basemaps (avoids OSM 403)
       expect(L.tileLayer).toHaveBeenCalledWith(
-        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        expect.any(Object)
+        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        expect.objectContaining({ subdomains: 'abcd' })
       );
       
       // Check that marker was added

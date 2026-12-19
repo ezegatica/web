@@ -48,6 +48,12 @@ export function normalizePatenteItem(item, { isNew = false, nowIso = new Date().
         : computeLegacyId({ ...item, patente, date }));
     const updatedAt = item?.updatedAt || (isNew ? nowIso : date);
     const country = item?.country ?? resolveCountryFromPatente(patente);
+    const carMake = typeof item?.carMake === 'string' && item.carMake.trim()
+        ? item.carMake.trim().slice(0, 80)
+        : null;
+    const carModel = typeof item?.carModel === 'string' && item.carModel.trim()
+        ? item.carModel.trim().slice(0, 80)
+        : null;
 
     return {
         ...item,
@@ -58,6 +64,8 @@ export function normalizePatenteItem(item, { isNew = false, nowIso = new Date().
         date,
         updatedAt,
         country,
+        carMake,
+        carModel,
     };
 }
 
