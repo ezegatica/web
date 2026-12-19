@@ -15,7 +15,7 @@ import {
 import { normalizePatenteItem } from '../sync.js';
 import { getCartoTileLayer, showAllCapturedMap } from '../ui.js';
 import { sanitizeInput, updateDetailsDialog } from '../patentes.js';
-import { buildShareCard, initShare } from '../share.js';
+import { buildShareCard, renderPlateCardToCanvas, renderWrappedCardToCanvas } from '../share.js';
 
 beforeAll(() => {
     global.HTMLDialogElement.prototype.showModal = jest.fn();
@@ -317,37 +317,70 @@ describe('detail dialog vehicle row & share card', () => {
         expect(flagImg).not.toBeNull();
     });
 
-    test('initShare passes zero scroll offsets and explicit width to html2canvas', async () => {
-        global.fetch = jest.fn().mockResolvedValue({
-            blob: () => Promise.resolve(new Blob(['img'], { type: 'image/jpeg' })),
-        });
-        global.html2canvas = jest.fn().mockResolvedValue({
-            toDataURL: jest.fn().mockReturnValue('data:image/jpeg;base64,abc'),
-        });
-        const origShare = navigator.share;
-        const origCanShare = navigator.canShare;
-        navigator.share = jest.fn().mockResolvedValue(undefined);
-        navigator.canShare = jest.fn().mockReturnValue(true);
+    test('renderPlateCardToCanvas and renderWrappedCardToCanvas draw at 2x scale with Canvas 2D', async () => {
+        const mockCtx = {
+            scale: jest.fn(),
+            fillRect: jest.fn(),
+            beginPath: jest.fn(),
+            moveTo: jest.fn(),
+            lineTo: jest.fn(),
+            arcTo: jest.fn(),
+            arc: jest.fn(),
+            closePath: jest.fn(),
+            fill: jest.fn(),
+            stroke: jest.fn(),
+            save: jest.fn(),
+            restore: jest.fn(),
+            clip: jest.fn(),
+            drawImage: jest.fn(),
+            fillText: jest.fn(),
+            measureText: jest.fn((t) => ({
+                width: String(t).length * 8,
+                actualBoundingBoxAscent: 10,
+                actualBoundingBoxDescent: 2,
+            })),
+        };
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue(mockCtx);
 
-        initShare({ showErrorFn: jest.fn(), showInfoDialogFn: jest.fn() });
-        document.getElementById('compartir-whatsapp').click();
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        const plateCanvas = await renderPlateCardToCanvas({
+            patenteValue: 'D020BKI',
+            isDark: true,
+            parts: [
+                { text: 'D', color: '#2980b9' },
+                { text: '020', color: '#27ae60' },
+                { text: 'BK', color: '#c0392b' },
+                { text: 'I', color: '#d35400' },
+            ],
+            categoryCode: 'D:',
+            categoryValue: 'CUERPO DIPLOMATICO',
+            countryCode: 'BK:',
+            countryValue: 'REPÚBLICA FRANCESA',
+            flagImageOverride: null,
+        });
+        expect(plateCanvas.width).toBe(1080);
+        expect(plateCanvas.height).toBeGreaterThan(500);
+        expect(mockCtx.fillText).toHaveBeenCalledWith('D020BKI', expect.any(Number), expect.any(Number));
+        expect(mockCtx.fillText).toHaveBeenCalledWith('Categoría', expect.any(Number), expect.any(Number));
 
-        expect(global.html2canvas).toHaveBeenCalledWith(
-            expect.any(HTMLElement),
-            expect.objectContaining({
-                width: 540,
-                windowWidth: 540,
-                scrollX: 0,
-                scrollY: 0,
-                x: 0,
-                y: 0,
-                scale: 2,
-            })
+        const wrappedCanvas = await renderWrappedCardToCanvas(
+            {
+                totalCaptures: 42,
+                uniqueCountries: 26,
+                totalCountriesAvailable: 87,
+                chiefCount: 1,
+                continentsCovered: ['América', 'Europa', 'Asia', 'África'],
+                topCountries: [{ code: 'AR', shortName: 'China', emoji: '🇨🇳', count: 4 }],
+                topMakes: [{ make: 'Chevrolet', count: 1 }],
+                maxDistanceKm: 88,
+            },
+            [{ id: '1', unlocked: true }],
+            { isDark: true, flagImageOverride: null }
         );
+        expect(wrappedCanvas.width).toBe(1080);
+        expect(wrappedCanvas.height).toBeGreaterThan(600);
+        expect(mockCtx.fillText).toHaveBeenCalledWith('Mis Patentes Capturadas', expect.any(Number), expect.any(Number));
 
-        navigator.share = origShare;
-        navigator.canShare = origCanShare;
-        delete global.fetch;
+        HTMLCanvasElement.prototype.getContext = origGetContext;
     });
 });
