@@ -95,3 +95,91 @@ export function getModelsForMake(make) {
     const matchedKey = Object.keys(carMakesModels).find((k) => k.toLowerCase() === clean);
     return matchedKey ? carMakesModels[matchedKey] : [];
 }
+
+/**
+ * ISO-3166-1 alpha-2 origin country for each brand (used for the "Patriota" achievement).
+ */
+export const carBrandOrigin = {
+    'Acura': 'jp',
+    'Alfa Romeo': 'it',
+    'Aston Martin': 'gb',
+    'Audi': 'de',
+    'BAIC': 'cn',
+    'Bentley': 'gb',
+    'BMW': 'de',
+    'BYD': 'cn',
+    'Cadillac': 'us',
+    'Changan': 'cn',
+    'Chery': 'cn',
+    'Chevrolet': 'us',
+    'Chrysler': 'us',
+    'Citroën': 'fr',
+    'Coradir': 'ar',
+    'Cupra': 'es',
+    'Dacia': 'ro',
+    'DFSK': 'cn',
+    'Dodge': 'us',
+    'DS': 'fr',
+    'Ferrari': 'it',
+    'Fiat': 'it',
+    'Ford': 'us',
+    'Foton': 'cn',
+    'Geely': 'cn',
+    'Genesis': 'kr',
+    'GMC': 'us',
+    'Great Wall': 'cn',
+    'GWM': 'cn',
+    'Haval': 'cn',
+    'Honda': 'jp',
+    'Hyundai': 'kr',
+    'Infiniti': 'jp',
+    'Isuzu': 'jp',
+    'JAC': 'cn',
+    'Jaguar': 'gb',
+    'Jeep': 'us',
+    'Jetour': 'cn',
+    'Kia': 'kr',
+    'Lamborghini': 'it',
+    'Land Rover': 'gb',
+    'Lexus': 'jp',
+    'Lifan': 'cn',
+    'Lincoln': 'us',
+    'Mahindra': 'in',
+    'Maserati': 'it',
+    'Mazda': 'jp',
+    'Mercedes-Benz': 'de',
+    'MG': 'cn',
+    'MINI': 'gb',
+    'Mitsubishi': 'jp',
+    'Nissan': 'jp',
+    'Opel': 'de',
+    'Peugeot': 'fr',
+    'Polestar': 'se',
+    'Porsche': 'de',
+    'RAM': 'us',
+    'Renault': 'fr',
+    'Rolls-Royce': 'gb',
+    'Seat': 'es',
+    'Shineray': 'cn',
+    'Skoda': 'cz',
+    'Smart': 'de',
+    'SsangYong': 'kr',
+    'Subaru': 'jp',
+    'Suzuki': 'jp',
+    'Tesla': 'us',
+    'Toyota': 'jp',
+    'Volkswagen': 'de',
+    'Volvo': 'se',
+};
+
+/**
+ * Resolve lowercase ISO-2 origin country for a car make (case-insensitive).
+ * @param {string} make
+ * @returns {string | null}
+ */
+export function getBrandOriginIso2(make) {
+    const clean = String(make || '').trim().toLowerCase();
+    if (!clean) return null;
+    const matchedKey = Object.keys(carBrandOrigin).find((k) => k.toLowerCase() === clean);
+    return matchedKey ? carBrandOrigin[matchedKey] : null;
+}

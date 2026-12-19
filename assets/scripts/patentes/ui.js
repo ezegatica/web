@@ -8,6 +8,7 @@ import {
     getFlagForPatente,
     getFlagIconHtml
 } from './data/flags.js';
+import { haversineDistanceKm } from './stats.js';
 
 const CARTO_API_KEY = 'cb1_5stf_1_699e8ca9ce780c3fc0887a45';
 
@@ -251,6 +252,25 @@ function showMap(locations, patente) {
             .bindPopup(`${flag.emoji} #${index + 1} - Capturado: ${escapeHtml(captureDate)}${vehicleLine}`);
     });
 
+    // If the same plate was seen multiple times, draw a dashed trajectory line & show total distance
+    if (locations.length > 1) {
+        const sorted = [...locations].sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0));
+        let totalKm = 0;
+        for (let i = 1; i < sorted.length; i++) {
+            const d = haversineDistanceKm(sorted[i - 1].lat, sorted[i - 1].lon, sorted[i].lat, sorted[i].lon);
+            if (d !== null) totalKm += d;
+        }
+        if (typeof L.polyline === 'function') {
+            L.polyline(
+                sorted.map((loc) => [loc.lat, loc.lon]),
+                { color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.75 }
+            ).addTo(map);
+        }
+        if (totalKm >= 0.05) {
+            title.textContent = `${patente} - ${locations.length} ubicaciones (${totalKm.toFixed(1)} km)`;
+        }
+    }
+
     // Calculate dynamic maxZoom based on the distance between points
     const dynamicMaxZoom = computeDynamicMaxZoom(bounds, locations.length);
 
@@ -392,4 +412,32 @@ function setupThemeToggle() {
     });
 }
 
-export { setupThemeToggle, showError, showInfoDialog, showConfirmDialog, showMap, showAllCapturedMap, getCartoTileLayer };
+/**
+ * Show a non-blocking toast notification at the bottom of the screen.
+ * @param {string} message
+ * @param {number} [durationMs=3800]
+ */
+function showToast(message, durationMs = 3800) {
+    if (!document.body) return;
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92vw] max-w-sm pointer-events-none';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 text-sm font-medium px-4 py-2.5 rounded-lg shadow-lg text-center transition-opacity duration-300 pointer-events-auto';
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 300);
+    }, durationMs);
+}
+
+export { setupThemeToggle, showError, showInfoDialog, showConfirmDialog, showMap, showAllCapturedMap, getCartoTileLayer, showToast };

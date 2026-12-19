@@ -1,11 +1,22 @@
 import { countries } from './data/countries.js';
 import { categories } from './data/categories.js';
-import { getFlagForPatente } from './data/flags.js';
+import { extractCountryCodeFromPatente, getFlagForPatente } from './data/flags.js';
 import { getCarMakes, getModelsForMake } from './data/cars.js';
-import { showError, showInfoDialog, showConfirmDialog, showMap, showAllCapturedMap, setupThemeToggle } from './ui.js';
-import { initShare } from './share.js';
+import { showError, showInfoDialog, showConfirmDialog, showMap, showAllCapturedMap, setupThemeToggle, showToast } from './ui.js';
+import { initShare, shareWrappedSummary } from './share.js';
 import { initScanner } from './scanner.js';
-import { initSync, isCloudSyncActive, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
+import { findRepeatSightingInfo } from './stats.js';
+import { renderAlbum } from './album.js';
+import { renderStatsView } from './stats-view.js';
+import { getAchievementLabel, handlePendingJoinFromUrl, renderGroupsView } from './groups.js';
+import { getServerAchievements, initSync, isCloudSyncActive, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
+
+// In-memory filter & tab state
+let activeTab = 'capturas';
+let filterSearch = '';
+let filterCategory = 'all';
+let filterChiefOnly = false;
+let filterCountryCode = '';
 
 function escapeHtmlAttr(value) {
     return String(value ?? '')
@@ -92,7 +103,7 @@ function setupCarPromptHandlers() {
     }
 }
 
-function openCarPromptDialog(item) {
+function openCarPromptDialog(item, repeatInfo = null) {
     const carDialog = document.getElementById('car-prompt-dialog');
     const carForm = document.getElementById('car-prompt-form');
     const subtitle = document.getElementById('car-prompt-subtitle');
@@ -106,13 +117,82 @@ function openCarPromptDialog(item) {
 
     carForm.dataset.itemId = item.id || '';
     if (subtitle) {
-        subtitle.textContent = `✓ Patente ${item.patente} capturada. ¿Querés sumar marca y modelo del auto?`;
+        let msg = `✓ Patente ${item.patente} capturada. ¿Querés sumar marca y modelo del auto?`;
+        if (repeatInfo && repeatInfo.previousCount > 0) {
+            const parts = [];
+            if (repeatInfo.daysSinceLast !== null) {
+                parts.push(repeatInfo.daysSinceLast === 0 ? 'hoy' : `hace ${repeatInfo.daysSinceLast} día(s)`);
+            }
+            if (repeatInfo.distanceKm !== null) {
+                parts.push(`a ${repeatInfo.distanceKm} km`);
+            }
+            const detail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+            msg = `🔁 ¡Déjà Vu! Ya la habías visto${detail}. ¿Querés sumar marca y modelo?`;
+        }
+        subtitle.textContent = msg;
     }
     if (makeInput) makeInput.value = '';
     if (modelInput) modelInput.value = '';
     populateCarModelsDatalist('');
 
     carDialog.showModal();
+}
+
+function switchTab(tabName) {
+    activeTab = tabName;
+    const tabsEl = document.getElementById('patentes-tabs');
+    if (tabsEl) {
+        tabsEl.querySelectorAll('[data-tab]').forEach((btn) => {
+            const isActive = btn.dataset.tab === tabName;
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            if (isActive) {
+                btn.classList.add('bg-white', 'dark:bg-gray-700', 'text-primary-700', 'dark:text-primary-300', 'shadow-sm');
+                btn.classList.remove('text-gray-600', 'dark:text-gray-300');
+            } else {
+                btn.classList.remove('bg-white', 'dark:bg-gray-700', 'text-primary-700', 'dark:text-primary-300', 'shadow-sm');
+                btn.classList.add('text-gray-600', 'dark:text-gray-300');
+            }
+        });
+    }
+
+    const panelCapturas = document.getElementById('tab-capturas');
+    const panelAlbum = document.getElementById('tab-album');
+    const panelStats = document.getElementById('tab-stats');
+    const panelGroups = document.getElementById('tab-groups');
+
+    if (panelCapturas) panelCapturas.classList.toggle('hidden', tabName !== 'capturas');
+    if (panelAlbum) panelAlbum.classList.toggle('hidden', tabName !== 'album');
+    if (panelStats) panelStats.classList.toggle('hidden', tabName !== 'stats');
+    if (panelGroups) panelGroups.classList.toggle('hidden', tabName !== 'groups');
+
+    if (tabName === 'groups' && panelGroups) {
+        void renderGroupsView(panelGroups, {
+            showToastFn: showToast,
+            showErrorFn: showError,
+            showConfirmDialogFn: showConfirmDialog,
+        });
+    }
+}
+
+function setupTabs() {
+    const tabsEl = document.getElementById('patentes-tabs');
+    if (!tabsEl) return;
+    tabsEl.querySelectorAll('[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            switchTab(btn.dataset.tab);
+        });
+    });
+}
+
+function registerServiceWorker() {
+    if (
+        typeof navigator !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        typeof window !== 'undefined' &&
+        window.location?.protocol?.startsWith('http')
+    ) {
+        navigator.serviceWorker.register('patentes-sw.js').catch(() => {});
+    }
 }
 
 // State variables
@@ -127,8 +207,10 @@ export function initApp() {
     setupFormHandlers();
     setupDialogHandlers();
     setupCarPromptHandlers();
+    setupTabs();
     setupDevModeHandlers();
     setupThemeToggle();
+    registerServiceWorker();
 
     // Check for dev mode in URL
     checkDevModeInUrl();
@@ -160,7 +242,40 @@ export function initApp() {
     });
 
     // Initialize cloud sync & SSO widget (no-op if #gati-sso-mount is absent)
-    initSync({ onUpdated: actualizarLista });
+    initSync({
+        onUpdated: actualizarLista,
+        onAchievementsUnlocked: (ids) => {
+            ids.forEach((id) => {
+                showToast(`🏆 ¡Nuevo logro desbloqueado: ${getAchievementLabel(id)}!`);
+            });
+        },
+        onAutoJoinedGroups: (groups) => {
+            const names = groups.map((g) => g.name).join(', ');
+            showToast(`🏆 ¡Te sumaste automáticamente a: ${names}!`);
+        },
+        onAuthChange: (authenticated) => {
+            if (authenticated) {
+                void handlePendingJoinFromUrl({
+                    showToastFn: showToast,
+                    showErrorFn: showError,
+                    onJoined: () => {
+                        switchTab('groups');
+                    },
+                });
+            }
+            const panelGroups = document.getElementById('tab-groups');
+            if (panelGroups && activeTab === 'groups') {
+                void renderGroupsView(panelGroups, {
+                    showToastFn: showToast,
+                    showErrorFn: showError,
+                    showConfirmDialogFn: showConfirmDialog,
+                });
+            }
+        },
+    });
+
+    // Capture ?join=<code> right away (even if user hasn't signed in yet)
+    void handlePendingJoinFromUrl({ showToastFn: showToast, showErrorFn: showError });
 }
 
 /**
@@ -400,6 +515,34 @@ export function updateDetailsDialog(result) {
         document.getElementById('uso-jefe-dialog').innerHTML = '';
     }
 
+    // Show saved vehicle make/model for captured complete plates
+    const vehiculoContainer = document.getElementById('vehiculo-container');
+    const vehiculoEl = document.getElementById('vehiculo-dialog');
+    if (vehiculoContainer && vehiculoEl) {
+        let vehicleLabels = [];
+        if (result.esPatenteCompleta) {
+            try {
+                const stored = JSON.parse(localStorage.getItem('patentes')) || [];
+                const targetPlate = String(result.input || '').toUpperCase();
+                vehicleLabels = Array.from(new Set(
+                    stored
+                        .filter((item) => String(item?.patente || '').toUpperCase() === targetPlate)
+                        .map((item) => [item?.carMake, item?.carModel].filter(Boolean).map((p) => String(p).trim()).filter(Boolean).join(' '))
+                        .filter(Boolean)
+                ));
+            } catch {
+                vehicleLabels = [];
+            }
+        }
+        if (vehicleLabels.length > 0) {
+            vehiculoEl.textContent = vehicleLabels.join(' · ');
+            vehiculoContainer.style.display = 'block';
+        } else {
+            vehiculoEl.textContent = '';
+            vehiculoContainer.style.display = 'none';
+        }
+    }
+
     // Generate visual decomposition
     updateVisualDecomposition(result);
 
@@ -530,11 +673,12 @@ function addPatente(patente, lat, lon) {
         },
         { isNew: true }
     );
+    const repeatInfo = findRepeatSightingInfo(patentes, newItem);
     patentes.push(newItem);
     localStorage.setItem('patentes', JSON.stringify(patentes));
     scheduleSync();
     actualizarLista();
-    openCarPromptDialog(newItem);
+    openCarPromptDialog(newItem, repeatInfo);
     return newItem.id;
 }
 
@@ -564,6 +708,31 @@ export function actualizarLista() {
         }
     }
 
+    const refreshSecondaryTabs = () => {
+        const albumEl = document.getElementById('tab-album');
+        if (albumEl) {
+            renderAlbum(albumEl, patentes, {
+                serverAchievements: getServerAchievements(),
+                onSelectCountry: (code) => {
+                    filterCountryCode = code;
+                    filterSearch = '';
+                    filterCategory = 'all';
+                    filterChiefOnly = false;
+                    switchTab('capturas');
+                    actualizarLista();
+                },
+            });
+        }
+        const statsEl = document.getElementById('tab-stats');
+        if (statsEl) {
+            renderStatsView(statsEl, patentes, {
+                onShareWrapped: (stats, achievements) => {
+                    void shareWrappedSummary(stats, achievements);
+                },
+            });
+        }
+    };
+
     if (patentes.length === 0) {
         list.innerHTML = `
             <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
@@ -575,12 +744,39 @@ export function actualizarLista() {
             </div>
         `;
     } else {
+        const hasActiveFilter = Boolean(filterSearch || filterCategory !== 'all' || filterChiefOnly || filterCountryCode);
+        const categoryOptionsHtml = Object.entries(categories)
+            .map(([k, v]) => `<option value="${k}" ${filterCategory === k ? 'selected' : ''}>${k} — ${escapeHtmlAttr(v)}</option>`)
+            .join('');
+        const countryChipHtml = filterCountryCode
+            ? `<button type="button" id="clear-country-filter" class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 hover:bg-primary-200">País: ${escapeHtmlAttr(filterCountryCode)} ✕</button>`
+            : '';
+
+        const filtersHtml = `
+            <div class="flex flex-wrap items-center gap-2 mb-4 bg-white dark:bg-gray-800 p-2.5 rounded-lg border border-gray-200 dark:border-gray-700">
+                <input type="text" id="filter-search" value="${escapeHtmlAttr(filterSearch)}"
+                    placeholder="Buscar patente, país o auto..."
+                    class="flex-1 min-w-[160px] px-2.5 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200">
+                <select id="filter-category" class="px-2 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200">
+                    <option value="all" ${filterCategory === 'all' ? 'selected' : ''}>Todas</option>
+                    ${categoryOptionsHtml}
+                </select>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer select-none px-1">
+                    <input type="checkbox" id="filter-chief-only" ${filterChiefOnly ? 'checked' : ''} class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                    🎩 Solo Jefes (A)
+                </label>
+                ${countryChipHtml}
+                ${hasActiveFilter ? `<button type="button" id="clear-filters-btn" class="text-xs text-gray-500 dark:text-gray-400 hover:underline px-1">Limpiar</button>` : ''}
+            </div>
+        `;
+
         list.innerHTML = `
             <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 gap-2">
                     <h2 class="text-xl font-bold text-gray-800 dark:text-gray-200">Patentes capturadas (${patentes.length})</h2>
                     <div class="flex flex-wrap gap-2">${buttonsHtml}</div>
                 </div>
+                ${filtersHtml}
                 <ul class="divide-y divide-gray-200 dark:divide-gray-700" id="patentes-lista"></ul>
             </div>
         `;
@@ -601,16 +797,79 @@ export function actualizarLista() {
         if (eliminarTodoBtn) eliminarTodoBtn.addEventListener('click', confirmarEliminarTodo);
     }, 0);
 
+    refreshSecondaryTabs();
+
     if (patentes.length === 0) {
         return;
+    }
+
+    // Wire quick filter controls
+    const searchInput = document.getElementById('filter-search');
+    const categorySelect = document.getElementById('filter-category');
+    const chiefCheckbox = document.getElementById('filter-chief-only');
+    const clearCountryBtn = document.getElementById('clear-country-filter');
+    const clearFiltersBtn = document.getElementById('clear-filters-btn');
+
+    if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+            filterSearch = e.target.value;
+            const pos = e.target.selectionStart;
+            actualizarLista();
+            const nextInput = document.getElementById('filter-search');
+            if (nextInput) {
+                nextInput.focus();
+                try { nextInput.setSelectionRange(pos, pos); } catch { /* ignore */ }
+            }
+        });
+    }
+    if (categorySelect) {
+        categorySelect.addEventListener('change', (e) => {
+            filterCategory = e.target.value;
+            actualizarLista();
+        });
+    }
+    if (chiefCheckbox) {
+        chiefCheckbox.addEventListener('change', (e) => {
+            filterChiefOnly = e.target.checked;
+            actualizarLista();
+        });
+    }
+    if (clearCountryBtn) {
+        clearCountryBtn.addEventListener('click', () => {
+            filterCountryCode = '';
+            actualizarLista();
+        });
+    }
+    if (clearFiltersBtn) {
+        clearFiltersBtn.addEventListener('click', () => {
+            filterSearch = '';
+            filterCategory = 'all';
+            filterChiefOnly = false;
+            filterCountryCode = '';
+            actualizarLista();
+        });
     }
 
     const listElement = document.getElementById('patentes-lista');
     listElement.innerHTML = '';
 
-    // Group patentes by their value
+    // Filter while preserving original globalIndex for safe deletions
+    const normalizedSearch = filterSearch.trim().toLowerCase();
     const groupedPatentes = {};
     patentes.forEach((item, globalIndex) => {
+        const plateUpper = String(item.patente || '').toUpperCase();
+        const code = extractCountryCodeFromPatente(plateUpper);
+
+        if (filterCountryCode && code !== filterCountryCode) return;
+        if (filterCategory !== 'all' && plateUpper.charAt(0) !== filterCategory) return;
+        if (filterChiefOnly && !/^[A-Z]\d{3}[A-Z]{2}A$/.test(plateUpper)) return;
+        if (normalizedSearch) {
+            const flag = getFlagForPatente(plateUpper);
+            const countryFull = code ? (countries[code] || '') : '';
+            const haystack = `${plateUpper} ${flag.shortName} ${countryFull} ${item.carMake || ''} ${item.carModel || ''}`.toLowerCase();
+            if (!haystack.includes(normalizedSearch)) return;
+        }
+
         if (!groupedPatentes[item.patente]) {
             groupedPatentes[item.patente] = [];
         }
@@ -618,6 +877,11 @@ export function actualizarLista() {
         const enhancedItem = { ...item, globalIndex };
         groupedPatentes[item.patente].push(enhancedItem);
     });
+
+    if (Object.keys(groupedPatentes).length === 0) {
+        listElement.innerHTML = `<li class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">Ninguna patente coincide con los filtros.</li>`;
+        return;
+    }
 
     // Create list items for each group
     Object.keys(groupedPatentes).forEach((patenteValue) => {

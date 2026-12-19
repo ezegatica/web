@@ -12,7 +12,10 @@
     <meta name="robots" content="index, follow">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="theme-color" content="#3498db">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="patentes-manifest.json">
+    <link rel="apple-touch-icon" href="assets/images/logo-128.png">
 
     <!-- Prevent flash of wrong theme -->
     <script>
@@ -102,7 +105,31 @@
                 </a>del Ministerio de Relaciones Exteriores y Culto</small>
         </div>
 
-        <div id="patentes-capturadas" class="mt-8"></div>
+        <div id="patentes-tabs" class="grid grid-cols-2 sm:flex gap-1 bg-gray-200 dark:bg-gray-800 p-1 rounded-lg mb-4" role="tablist">
+            <button type="button" data-tab="capturas" role="tab" aria-selected="true"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition bg-white dark:bg-gray-700 text-primary-700 dark:text-primary-300 shadow-sm">
+                📋 Capturas
+            </button>
+            <button type="button" data-tab="album" role="tab" aria-selected="false"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                🌍 Álbum
+            </button>
+            <button type="button" data-tab="stats" role="tab" aria-selected="false"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                📊 Estadísticas
+            </button>
+            <button type="button" data-tab="groups" role="tab" aria-selected="false"
+                class="flex-1 px-2 py-2 text-xs sm:text-sm font-medium rounded-md transition text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+                🏆 Grupos
+            </button>
+        </div>
+
+        <div id="tab-capturas" role="tabpanel">
+            <div id="patentes-capturadas" class="mt-4"></div>
+        </div>
+        <div id="tab-album" role="tabpanel" class="hidden mt-4"></div>
+        <div id="tab-stats" role="tabpanel" class="hidden mt-4"></div>
+        <div id="tab-groups" role="tabpanel" class="hidden mt-4"></div>
     </div>
 
     <!-- Dialog for displaying errors -->
@@ -165,6 +192,10 @@
             </div>
             <div class="detail-row">
                 <span id="uso-jefe-dialog" class="text-sm text-gray-700 dark:text-gray-400"></span>
+            </div>
+            <div class="detail-row" id="vehiculo-container" style="display: none;">
+                <span class="detail-label font-medium text-gray-600 dark:text-gray-400">Vehículo: </span>
+                <span id="vehiculo-dialog" class="font-semibold dark:text-gray-200"></span>
             </div>
         </div>
         <div class="dialog-footer mt-6 sm:mt-8 flex flex-col sm:flex-row justify-between gap-3">

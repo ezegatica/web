@@ -14,6 +14,8 @@ import {
 } from '../scanner.js';
 import { normalizePatenteItem } from '../sync.js';
 import { getCartoTileLayer, showAllCapturedMap } from '../ui.js';
+import { sanitizeInput, updateDetailsDialog } from '../patentes.js';
+import { buildShareCard, initShare } from '../share.js';
 
 beforeAll(() => {
     global.HTMLDialogElement.prototype.showModal = jest.fn();
@@ -230,5 +232,117 @@ describe('ui.js CARTO tiles & showAllCapturedMap', () => {
         expect(firstPopupCall).toContain('C013CYA');
         expect(firstPopupCall).toContain('Chevrolet Cruze');
         jest.runAllTimers();
+    });
+});
+
+describe('detail dialog vehicle row & share card', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        document.body.innerHTML = `
+            <input id="patente" value="C013CYA" />
+            <div id="detail-container">
+                <div id="decomposition-container">
+                    <div id="patente-visual"></div>
+                </div>
+                <div id="categoria-container">
+                    <span id="categoria-traduccion-dialog"></span>
+                    <span id="categoria-dialog"></span>
+                </div>
+                <div>
+                    <span id="codigo-dialog"></span>
+                    <span id="traduccion-dialog"></span>
+                </div>
+                <div>
+                    <span id="uso-jefe-dialog"></span>
+                </div>
+                <div id="vehiculo-container" style="display: none;">
+                    <span id="vehiculo-dialog"></span>
+                </div>
+            </div>
+            <button id="capturar"></button>
+            <button id="compartir-whatsapp">Compartir</button>
+        `;
+    });
+
+    test('updateDetailsDialog shows saved carMake/carModel and hides row when absent', () => {
+        localStorage.setItem('patentes', JSON.stringify([
+            {
+                id: '1',
+                patente: 'C013CYA',
+                lat: -34.6,
+                lon: -58.4,
+                date: '2026-06-01T14:30:00.000Z',
+                carMake: 'Chevrolet',
+                carModel: 'Cruze',
+            },
+        ]));
+
+        const parsedWithCar = sanitizeInput('C013CYA');
+        updateDetailsDialog(parsedWithCar);
+        expect(document.getElementById('vehiculo-container').style.display).toBe('block');
+        expect(document.getElementById('vehiculo-dialog').textContent).toBe('Chevrolet Cruze');
+
+        const parsedWithoutCar = sanitizeInput('D001BGA');
+        updateDetailsDialog(parsedWithoutCar);
+        expect(document.getElementById('vehiculo-container').style.display).toBe('none');
+        expect(document.getElementById('vehiculo-dialog').textContent).toBe('');
+    });
+
+    test('buildShareCard renders unclipped card with plate parts, legend table, and vehicle', () => {
+        localStorage.setItem('patentes', JSON.stringify([
+            {
+                id: '1',
+                patente: 'C013CYA',
+                lat: -34.6,
+                lon: -58.4,
+                date: '2026-06-01T14:30:00.000Z',
+                carMake: 'Chevrolet',
+                carModel: 'Cruze',
+            },
+        ]));
+        updateDetailsDialog(sanitizeInput('C013CYA'));
+
+        const card = buildShareCard({ patenteValue: 'C013CYA', isDark: false });
+        expect(card.style.position).toBe('absolute');
+        expect(card.style.top).toBe('0px');
+        expect(card.style.overflow).toBe('visible');
+        expect(card.style.height).toBe('auto');
+        expect(card.textContent).toContain('C013CYA');
+        expect(card.textContent).toContain('Chevrolet Cruze');
+        expect(card.querySelectorAll('table td')).toHaveLength(4);
+    });
+
+    test('initShare passes zero scroll offsets and explicit width to html2canvas', async () => {
+        global.fetch = jest.fn().mockResolvedValue({
+            blob: () => Promise.resolve(new Blob(['img'], { type: 'image/jpeg' })),
+        });
+        global.html2canvas = jest.fn().mockResolvedValue({
+            toDataURL: jest.fn().mockReturnValue('data:image/jpeg;base64,abc'),
+        });
+        const origShare = navigator.share;
+        const origCanShare = navigator.canShare;
+        navigator.share = jest.fn().mockResolvedValue(undefined);
+        navigator.canShare = jest.fn().mockReturnValue(true);
+
+        initShare({ showErrorFn: jest.fn(), showInfoDialogFn: jest.fn() });
+        document.getElementById('compartir-whatsapp').click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(global.html2canvas).toHaveBeenCalledWith(
+            expect.any(HTMLElement),
+            expect.objectContaining({
+                width: 540,
+                windowWidth: 540,
+                scrollX: 0,
+                scrollY: 0,
+                x: 0,
+                y: 0,
+                scale: 2,
+            })
+        );
+
+        navigator.share = origShare;
+        navigator.canShare = origCanShare;
+        delete global.fetch;
     });
 });

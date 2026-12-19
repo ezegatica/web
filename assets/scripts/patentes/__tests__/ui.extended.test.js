@@ -666,8 +666,8 @@ describe('Extended UI tests', () => {
       
       showMap(locations, 'D123USA');
       
-      // Check that title was set correctly
-      expect(title.textContent).toBe('D123USA - 2 ubicación(es)');
+      // Check that title was set correctly with trajectory distance
+      expect(title.textContent).toBe('D123USA - 2 ubicaciones (776.9 km)');
       
       // Check that map was created
       expect(L.map).toHaveBeenCalled();

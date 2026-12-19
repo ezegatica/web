@@ -242,7 +242,14 @@ describe('sync.js', () => {
             fetchFn,
         });
 
-        expect(res).toEqual({ synced: true, version: 3, count: 1 });
+        expect(res).toEqual({
+            synced: true,
+            version: 3,
+            count: 1,
+            achievements: {},
+            newlyUnlocked: [],
+            autoJoinedGroups: [],
+        });
         expect(JSON.parse(localStorage.getItem(PATENTES_STORAGE_KEY))).toEqual(cloudItems);
         expect(localStorage.getItem(SYNC_VERSION_KEY)).toBe('3');
         expect(localStorage.getItem(TOMBSTONES_STORAGE_KEY)).toBeNull();
