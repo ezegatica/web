@@ -1,5 +1,7 @@
-// Minimal network-first Service Worker for Patentes Diplomáticas PWA installability.
-const CACHE_NAME = 'patentes-v1';
+// Network-first Service Worker for Patentes Diplomáticas PWA installability.
+// Bumps CACHE_NAME to purge any stale pre-fix entries and forces HTTP revalidation
+// for unhashed HTML/JS/CSS assets so module graphs never mix old and new versions.
+const CACHE_NAME = 'patentes-v2';
 
 self.addEventListener('install', (event) => {
     event.waitUntil(self.skipWaiting());
@@ -21,8 +23,17 @@ self.addEventListener('fetch', (event) => {
     // Only handle same-origin requests; leave CARTO/CDN/API calls untouched
     if (url.origin !== self.location.origin) return;
 
+    const isCodeOrDoc =
+        req.mode === 'navigate' ||
+        req.destination === 'document' ||
+        req.destination === 'script' ||
+        req.destination === 'style' ||
+        /\.(html|js|css|json)$/i.test(url.pathname);
+
+    const fetchReq = isCodeOrDoc ? new Request(req, { cache: 'no-cache' }) : req;
+
     event.respondWith(
-        fetch(req)
+        fetch(fetchReq)
             .then((res) => {
                 if (res && res.ok) {
                     const copy = res.clone();
