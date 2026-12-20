@@ -191,7 +191,14 @@ function registerServiceWorker() {
         typeof window !== 'undefined' &&
         window.location?.protocol?.startsWith('http')
     ) {
-        navigator.serviceWorker.register('patentes-sw.js').catch(() => {});
+        navigator.serviceWorker
+            .register('patentes-sw.js', { updateViaCache: 'none' })
+            .then((reg) => {
+                if (reg && typeof reg.update === 'function') {
+                    reg.update().catch(() => {});
+                }
+            })
+            .catch(() => {});
     }
 }
 
