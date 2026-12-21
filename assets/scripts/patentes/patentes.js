@@ -8,6 +8,7 @@ import { initScanner } from './scanner.js';
 import { findRepeatSightingInfo } from './stats.js';
 import { renderAlbum } from './album.js';
 import { renderStatsView } from './stats-view.js';
+import { shareWorldMap } from './world-map.js';
 import { getAchievementLabel, handlePendingJoinFromUrl, renderGroupsView } from './groups.js';
 import { getServerAchievements, initSync, isCloudSyncActive, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
 
@@ -744,6 +745,12 @@ export function actualizarLista() {
         if (albumEl) {
             renderAlbum(albumEl, patentes, {
                 serverAchievements: getServerAchievements(),
+                onShareWorldMap: () => {
+                    void shareWorldMap(patentes, {
+                        showErrorFn: showError,
+                        showInfoDialogFn: showInfoDialog,
+                    });
+                },
                 onSelectCountry: (code) => {
                     filterCountryCode = code;
                     filterSearch = '';

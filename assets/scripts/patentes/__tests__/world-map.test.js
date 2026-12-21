@@ -1,0 +1,104 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { countryFlags } from '../data/flags.js';
+import { isOrgCode } from '../stats.js';
+import {
+    ISO2_TO_NUMERIC,
+    computeCountryCaptureTiers,
+    decodeTopoCountries,
+    renderWorldMapCardToCanvas,
+} from '../world-map.js';
+import { renderAlbum } from '../album.js';
+
+const topoData = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, '../data/world-countries-110m.json'), 'utf8')
+);
+
+describe('world-map.js', () => {
+    test('every sovereign country in flags.js has an ISO2_TO_NUMERIC mapping', () => {
+        const missing = Object.keys(countryFlags)
+            .filter((c) => !isOrgCode(c) && countryFlags[c].iso2 && countryFlags[c].iso2 !== 'eu')
+            .filter((c) => !ISO2_TO_NUMERIC[countryFlags[c].iso2]);
+        expect(missing).toEqual([]);
+    });
+
+    test('computeCountryCaptureTiers distinguishes ambassador (ends in A) vs diplomatic body', () => {
+        const summary = computeCountryCaptureTiers([
+            { patente: 'D001ACA' }, // Germany - ambassador
+            { patente: 'D002ACI' }, // Germany - diplomatic (should stay ambassador!)
+            { patente: 'D020BKI' }, // France - diplomatic only
+            { patente: 'D003AAA' }, // Vatican - ambassador
+            { patente: 'I046RBI' }, // BID org (ignored)
+            { patente: 'D001DGI' }, // EU (ignored on country polygons)
+        ]);
+        expect(summary.tiers.de).toBe('ambassador');
+        expect(summary.tiers.fr).toBe('diplomatic');
+        expect(summary.tiers.va).toBe('ambassador');
+        expect(summary.ambassadorCount).toBe(2);
+        expect(summary.diplomaticOnlyCount).toBe(1);
+        expect(summary.capturedCount).toBe(3);
+    });
+
+    test('decodeTopoCountries decodes real world-countries-110m.json without Antarctica', () => {
+        const features = decodeTopoCountries(topoData);
+        expect(features.length).toBe(176); // 177 minus Antarctica (010)
+        expect(features.some((f) => f.id === '010')).toBe(false);
+        expect(features.some((f) => f.iso2 === 'fr')).toBe(true);
+        expect(features.some((f) => f.iso2 === 'cn')).toBe(true);
+        expect(features.some((f) => f.iso2 === 'ru')).toBe(true);
+    });
+
+    test('renderWorldMapCardToCanvas draws 1920x1120 Canvas 2D card with ambassador/diplomatic legend', async () => {
+        const mockCtx = {
+            scale: jest.fn(),
+            fillRect: jest.fn(),
+            beginPath: jest.fn(),
+            moveTo: jest.fn(),
+            lineTo: jest.fn(),
+            arcTo: jest.fn(),
+            arc: jest.fn(),
+            closePath: jest.fn(),
+            fill: jest.fn(),
+            stroke: jest.fn(),
+            fillText: jest.fn(),
+            measureText: jest.fn((t) => ({
+                width: String(t).length * 8,
+                actualBoundingBoxAscent: 10,
+                actualBoundingBoxDescent: 2,
+            })),
+        };
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue(mockCtx);
+
+        const { canvas, summary } = await renderWorldMapCardToCanvas(
+            [{ patente: 'D001AOA' }, { patente: 'D020BKI' }],
+            { isDark: true, topoDataOverride: topoData }
+        );
+
+        expect(canvas.width).toBe(1920);
+        expect(canvas.height).toBe(1120);
+        expect(summary.ambassadorCount).toBe(1);
+        expect(summary.diplomaticOnlyCount).toBe(1);
+        expect(mockCtx.fillText).toHaveBeenCalledWith('PLANISFERIO DIPLOMÁTICO', expect.any(Number), expect.any(Number));
+        expect(mockCtx.fillText).toHaveBeenCalledWith('Embajador (1)', expect.any(Number), expect.any(Number));
+        expect(mockCtx.fillText).toHaveBeenCalledWith('Cuerpo diplomático (1)', expect.any(Number), expect.any(Number));
+
+        HTMLCanvasElement.prototype.getContext = origGetContext;
+    });
+
+    test('renderAlbum renders Planisferio preview canvas, legend counts, and share button', () => {
+        const container = document.createElement('div');
+        const onShareWorldMap = jest.fn();
+        renderAlbum(
+            container,
+            [{ patente: 'D001AOA', lat: -34.6, lon: -58.4, date: '2026-01-01T12:00:00Z' }, { patente: 'D020BKI', lat: -34.6, lon: -58.4, date: '2026-01-02T12:00:00Z' }],
+            { onShareWorldMap }
+        );
+
+        expect(container.querySelector('#album-world-map')).not.toBeNull();
+        expect(container.textContent).toContain('Embajador (1)');
+        expect(container.textContent).toContain('Cuerpo diplomático (1)');
+        container.querySelector('#share-world-map-btn').click();
+        expect(onShareWorldMap).toHaveBeenCalledTimes(1);
+    });
+});

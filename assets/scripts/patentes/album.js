@@ -3,6 +3,7 @@
  */
 import { countryFlags } from './data/flags.js';
 import { computeAchievements, computeStats, isOrgCode } from './stats.js';
+import { computeCountryCaptureTiers, renderInlineWorldMap } from './world-map.js';
 
 let albumFilter = 'countries'; // 'countries' | 'orgs'
 
@@ -45,17 +46,18 @@ function formatUnlockedDate(iso) {
 }
 
 /**
- * Render the Pokédex album, progress bars, and achievements into `container`.
+ * Render the Pokédex album, progress bars, painted world map, and achievements into `container`.
  * @param {HTMLElement} container
  * @param {Array} patentes
- * @param {{ onSelectCountry?: (code: string) => void, serverAchievements?: Record<string, string> }} [options]
+ * @param {{ onSelectCountry?: (code: string) => void, serverAchievements?: Record<string, string>, onShareWorldMap?: () => void }} [options]
  */
-export function renderAlbum(container, patentes, { onSelectCountry = null, serverAchievements = {} } = {}) {
+export function renderAlbum(container, patentes, { onSelectCountry = null, serverAchievements = {}, onShareWorldMap = null } = {}) {
     if (!container) return;
 
     const stats = computeStats(patentes);
     const achievements = computeAchievements(patentes, stats);
     const unlockedCount = achievements.filter((a) => a.unlocked).length;
+    const mapSummary = computeCountryCaptureTiers(patentes);
 
     const allCodes = Object.keys(countryFlags);
     const filteredCodes = allCodes
@@ -137,6 +139,31 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
                 ${buildProgressBar('Continentes', stats.continentsCovered.length, 5, 'bg-amber-500')}
             </div>
 
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">Planisferio</h3>
+                    <button type="button" id="share-world-map-btn"
+                        class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">
+                        Compartir planisferio
+                    </button>
+                </div>
+                <canvas id="album-world-map" class="w-full h-auto rounded-lg block"></canvas>
+                <div class="flex flex-wrap gap-4 text-xs text-gray-600 dark:text-gray-300">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-amber-600 dark:bg-amber-500 inline-block"></span>
+                        Embajador (${mapSummary.ambassadorCount})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-sky-600 dark:bg-sky-400 inline-block"></span>
+                        Cuerpo diplomático (${mapSummary.diplomaticOnlyCount})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-slate-300 dark:bg-slate-700 inline-block"></span>
+                        Sin capturar (${mapSummary.remainingCount})
+                    </span>
+                </div>
+            </div>
+
             <div>
                 <h3 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-3">Logros (${unlockedCount} / ${achievements.length})</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -159,10 +186,23 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
         </div>
     `;
 
+    const mapCanvas = container.querySelector('#album-world-map');
+    if (mapCanvas && typeof fetch === 'function') {
+        const isDark = document.documentElement?.classList?.contains('dark') || false;
+        void renderInlineWorldMap(mapCanvas, patentes, { isDark }).catch(() => {});
+    }
+
+    const shareMapBtn = container.querySelector('#share-world-map-btn');
+    if (shareMapBtn && typeof onShareWorldMap === 'function') {
+        shareMapBtn.addEventListener('click', () => {
+            onShareWorldMap();
+        });
+    }
+
     container.querySelectorAll('[data-album-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
             albumFilter = btn.dataset.albumFilter === 'orgs' ? 'orgs' : 'countries';
-            renderAlbum(container, patentes, { onSelectCountry, serverAchievements });
+            renderAlbum(container, patentes, { onSelectCountry, serverAchievements, onShareWorldMap });
         });
     });
 
