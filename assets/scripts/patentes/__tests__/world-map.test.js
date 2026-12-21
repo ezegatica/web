@@ -6,6 +6,7 @@ import {
     ISO2_TO_NUMERIC,
     computeCountryCaptureTiers,
     decodeTopoCountries,
+    renderInteractiveWorldMap,
     renderWorldMapCardToCanvas,
 } from '../world-map.js';
 import { renderAlbum } from '../album.js';
@@ -96,9 +97,43 @@ describe('world-map.js', () => {
         );
 
         expect(container.querySelector('#album-world-map')).not.toBeNull();
+        expect(container.querySelector('#expand-world-map-btn')).not.toBeNull();
         expect(container.textContent).toContain('Embajador (1)');
         expect(container.textContent).toContain('Cuerpo diplomático (1)');
         container.querySelector('#share-world-map-btn').click();
         expect(onShareWorldMap).toHaveBeenCalledTimes(1);
+    });
+
+    test('renderInteractiveWorldMap renders SVG with zoom controls, tooltip data, and click-to-filter', async () => {
+        const container = document.createElement('div');
+        const onSelectCountry = jest.fn();
+        await renderInteractiveWorldMap(
+            container,
+            [{ patente: 'D001AOA' }, { patente: 'D002AOI' }, { patente: 'D003AAA' }],
+            { isDark: true, topoDataOverride: topoData, onSelectCountry }
+        );
+
+        const svg = container.querySelector('svg');
+        expect(svg).not.toBeNull();
+        expect(container.querySelectorAll('path').length).toBe(176);
+        // Santa Sede (va) captured -> rendered as interactive circle
+        const vaDot = container.querySelector('circle[data-code="AA"]');
+        expect(vaDot).not.toBeNull();
+        expect(vaDot.dataset.tier).toBe('ambassador');
+
+        // Canada (AO) captured twice (one ambassador)
+        const caPath = container.querySelector('path[data-code="AO"]');
+        expect(caPath.dataset.count).toBe('2');
+        expect(caPath.dataset.tier).toBe('ambassador');
+
+        // Zoom in changes viewBox; reset restores full 0 0 900 420
+        container.querySelector('[data-map-zoom="in"]').click();
+        expect(svg.getAttribute('viewBox')).not.toBe('0 0 900 420');
+        container.querySelector('[data-map-zoom="reset"]').click();
+        expect(svg.getAttribute('viewBox')).toBe('0.0 0.0 900.0 420.0');
+
+        // Click on captured country triggers onSelectCountry('AO')
+        caPath.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(onSelectCountry).toHaveBeenCalledWith('AO');
     });
 });

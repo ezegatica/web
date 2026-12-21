@@ -30,6 +30,12 @@ const NUMERIC_TO_ISO2 = Object.fromEntries(
     Object.entries(ISO2_TO_NUMERIC).map(([iso2, num]) => [num, iso2])
 );
 
+const ISO2_TO_DIPLOMATIC_CODE = Object.fromEntries(
+    Object.entries(countryFlags)
+        .filter(([code, flag]) => !isOrgCode(code) && flag.iso2 && flag.iso2 !== 'eu')
+        .map(([code, flag]) => [flag.iso2, code])
+);
+
 // Microstates too small to appear as polygons in 110m resolution -> drawn as pin dots if captured
 const MICROSTATE_COORDS = {
     va: [12.45, 41.90], // Santa Sede
@@ -40,16 +46,15 @@ let cachedTopo = null;
 let cachedFeatures = null;
 
 /**
- * Determine capture tier per ISO-2 country from captured license plates.
+ * Determine capture tier and counts per ISO-2 country from captured license plates.
  * 'ambassador' if ANY plate for that country ends in 'A' (Jefe de Misión),
  * 'diplomatic' if captured without Chief of Mission plate.
- * Also marks European Union (DG) as an optional stat (doesn't paint EU individually).
  * @param {Array} patentes
  */
 export function computeCountryCaptureTiers(patentes) {
     const items = Array.isArray(patentes) ? patentes : [];
     const tiers = {}; // { [iso2]: 'ambassador' | 'diplomatic' }
-    const diplomaticCodesSeen = new Set();
+    const counts = {}; // { [iso2]: number }
 
     for (const item of items) {
         const plate = String(item?.patente || '').trim().toUpperCase();
@@ -59,7 +64,7 @@ export function computeCountryCaptureTiers(patentes) {
         const flag = countryFlags[code];
         if (!flag.iso2 || flag.iso2 === 'eu') continue;
 
-        diplomaticCodesSeen.add(code);
+        counts[flag.iso2] = (counts[flag.iso2] || 0) + 1;
         const isAmbassador = /^[A-Z]\d{3}[A-Z]{2}A$/.test(plate);
         if (isAmbassador) {
             tiers[flag.iso2] = 'ambassador';
@@ -81,6 +86,7 @@ export function computeCountryCaptureTiers(patentes) {
 
     return {
         tiers,
+        counts,
         ambassadorCount,
         diplomaticOnlyCount,
         capturedCount: ambassadorCount + diplomaticOnlyCount,
@@ -172,6 +178,7 @@ export function decodeTopoCountries(topo) {
 
         features.push({
             id,
+            name: geom.properties?.name || null,
             iso2: NUMERIC_TO_ISO2[id] || null,
             rings,
         });
@@ -501,4 +508,297 @@ function triggerDownloadFallback(imageDataUrl, filename, showInfoDialogFn) {
         'Planisferio generado',
         `La imagen se descargó como: ${filename}`
     );
+}
+
+/**
+ * Build an SVG path string in normalized Natural Earth viewBox coordinates.
+ */
+const SVG_BASE_W = 900;
+const SVG_BASE_H = 420;
+const MAP_BOUNDS = { minX: -2.74, maxX: 2.74, minY: -1.42, maxY: 1.00 };
+
+function createSvgProjector(width = SVG_BASE_W, height = SVG_BASE_H) {
+    const spanX = MAP_BOUNDS.maxX - MAP_BOUNDS.minX;
+    const spanY = MAP_BOUNDS.maxY - MAP_BOUNDS.minY;
+    const s = Math.min((width - 16) / spanX, (height - 16) / spanY);
+    const offsetX = (width - spanX * s) / 2 - MAP_BOUNDS.minX * s;
+    const offsetY = (height - spanY * s) / 2 - MAP_BOUNDS.minY * s;
+    return (lon, lat) => {
+        const [px, py] = projectNaturalEarth(lon, lat);
+        return [offsetX + px * s, offsetY + py * s];
+    };
+}
+
+function escapeAttr(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+/**
+ * Build a crisp interactive SVG world map with zoom/pan controls, hover/tap tooltip,
+ * and optional click-to-filter on captured countries.
+ */
+export async function renderInteractiveWorldMap(
+    container,
+    patentes,
+    { isDark = false, onSelectCountry = null, topoDataOverride = null, expanded = false } = {}
+) {
+    if (!container) return null;
+
+    const features = await loadWorldFeatures(topoDataOverride);
+    const summary = computeCountryCaptureTiers(patentes);
+    const toSvg = createSvgProjector(SVG_BASE_W, SVG_BASE_H);
+
+    const colors = isDark
+        ? {
+              bg: '#0f172a',
+              ambassador: '#f59e0b',
+              diplomatic: '#38bdf8',
+              uncaptured: '#334155',
+              stroke: '#0f172a',
+          }
+        : {
+              bg: '#f1f5f9',
+              ambassador: '#d97706',
+              diplomatic: '#0284c7',
+              uncaptured: '#cbd5e1',
+              stroke: '#f8fafc',
+          };
+
+    const pathsHtml = features
+        .map((feat) => {
+            const dParts = [];
+            for (const ring of feat.rings) {
+                for (let i = 0; i < ring.length; i++) {
+                    const [px, py] = toSvg(ring[i][0], ring[i][1]);
+                    dParts.push(`${i === 0 ? 'M' : 'L'}${px.toFixed(1)},${py.toFixed(1)}`);
+                }
+                dParts.push('Z');
+            }
+            const tier = feat.iso2 ? summary.tiers[feat.iso2] : null;
+            const fill =
+                tier === 'ambassador'
+                    ? colors.ambassador
+                    : tier === 'diplomatic'
+                    ? colors.diplomatic
+                    : colors.uncaptured;
+            const dipCode = feat.iso2 ? ISO2_TO_DIPLOMATIC_CODE[feat.iso2] || '' : '';
+            const count = feat.iso2 ? summary.counts[feat.iso2] || 0 : 0;
+            const flag = dipCode ? countryFlags[dipCode] : null;
+            const displayName = flag?.shortName || feat.name || 'Territorio';
+            const emoji = flag?.emoji || '';
+
+            return `<path d="${dParts.join('')}" fill="${fill}" fill-rule="evenodd" stroke="${colors.stroke}" stroke-width="0.6" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(feat.iso2 || '')}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(displayName)}" data-emoji="${escapeAttr(emoji)}" data-count="${count}" data-tier="${escapeAttr(tier || '')}" class="transition-opacity duration-100 hover:opacity-80 ${count > 0 ? 'cursor-pointer' : ''}"></path>`;
+        })
+        .join('');
+
+    const dotsHtml = Object.entries(MICROSTATE_COORDS)
+        .filter(([iso2]) => Boolean(summary.tiers[iso2]))
+        .map(([iso2, [lon, lat]]) => {
+            const [px, py] = toSvg(lon, lat);
+            const tier = summary.tiers[iso2];
+            const dipCode = ISO2_TO_DIPLOMATIC_CODE[iso2] || '';
+            const flag = dipCode ? countryFlags[dipCode] : null;
+            const count = summary.counts[iso2] || 0;
+            const fill = tier === 'ambassador' ? colors.ambassador : colors.diplomatic;
+            return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${fill}" stroke="${colors.stroke}" stroke-width="1" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(iso2)}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(flag?.shortName || iso2)}" data-emoji="${escapeAttr(flag?.emoji || '')}" data-count="${count}" data-tier="${escapeAttr(tier)}" class="cursor-pointer hover:opacity-85"></circle>`;
+        })
+        .join('');
+
+    const heightClass = expanded ? 'h-[60vh] min-h-[300px]' : 'h-52 sm:h-64';
+
+    container.innerHTML = `
+        <div class="relative rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 select-none" style="background:${colors.bg};" data-world-map-root>
+            <svg viewBox="0 0 ${SVG_BASE_W} ${SVG_BASE_H}" class="w-full ${heightClass} block cursor-grab active:cursor-grabbing" style="touch-action:none;" role="img" aria-label="Planisferio interactivo de patentes capturadas">
+                ${pathsHtml}
+                ${dotsHtml}
+            </svg>
+            <div class="absolute top-2 right-2 flex flex-col gap-1 z-10">
+                <button type="button" data-map-zoom="in" aria-label="Acercar" class="w-7 h-7 rounded bg-white/90 dark:bg-gray-800/90 text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-gray-600 text-sm font-semibold leading-none shadow-sm hover:bg-white dark:hover:bg-gray-700">+</button>
+                <button type="button" data-map-zoom="out" aria-label="Alejar" class="w-7 h-7 rounded bg-white/90 dark:bg-gray-800/90 text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-gray-600 text-sm font-semibold leading-none shadow-sm hover:bg-white dark:hover:bg-gray-700">−</button>
+                <button type="button" data-map-zoom="reset" aria-label="Restablecer vista" class="w-7 h-7 rounded bg-white/90 dark:bg-gray-800/90 text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-gray-600 text-xs font-semibold leading-none shadow-sm hover:bg-white dark:hover:bg-gray-700">↺</button>
+            </div>
+            <div data-map-tooltip class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-md bg-gray-900/95 dark:bg-gray-100/95 text-white dark:text-gray-900 text-xs shadow-md whitespace-nowrap"></div>
+        </div>
+    `;
+
+    const root = container.querySelector('[data-world-map-root]');
+    const svg = root.querySelector('svg');
+    const tooltip = root.querySelector('[data-map-tooltip]');
+
+    // ViewBox pan & zoom state
+    let vb = { x: 0, y: 0, w: SVG_BASE_W, h: SVG_BASE_H };
+    const applyViewBox = () => {
+        const maxX = Math.max(0, SVG_BASE_W - vb.w);
+        const maxY = Math.max(0, SVG_BASE_H - vb.h);
+        vb.x = Math.min(maxX, Math.max(0, vb.x));
+        vb.y = Math.min(maxY, Math.max(0, vb.y));
+        svg.setAttribute('viewBox', `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);
+    };
+
+    const zoomAt = (factor, normX = 0.5, normY = 0.5) => {
+        const newW = Math.min(SVG_BASE_W, Math.max(SVG_BASE_W / 8, vb.w * factor));
+        const newH = (newW / SVG_BASE_W) * SVG_BASE_H;
+        const focusX = vb.x + vb.w * normX;
+        const focusY = vb.y + vb.h * normY;
+        vb.w = newW;
+        vb.h = newH;
+        vb.x = focusX - newW * normX;
+        vb.y = focusY - newH * normY;
+        applyViewBox();
+    };
+
+    const resetView = () => {
+        vb = { x: 0, y: 0, w: SVG_BASE_W, h: SVG_BASE_H };
+        applyViewBox();
+    };
+
+    root.querySelector('[data-map-zoom="in"]')?.addEventListener('click', () => zoomAt(0.65));
+    root.querySelector('[data-map-zoom="out"]')?.addEventListener('click', () => zoomAt(1 / 0.65));
+    root.querySelector('[data-map-zoom="reset"]')?.addEventListener('click', resetView);
+
+    svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const normX = (e.clientX - rect.left) / rect.width;
+        const normY = (e.clientY - rect.top) / rect.height;
+        zoomAt(e.deltaY > 0 ? 1.25 : 0.8, normX, normY);
+    }, { passive: false });
+
+    // Drag to pan (mouse & touch via pointer events)
+    let dragging = false;
+    let moved = false;
+    let startClient = { x: 0, y: 0 };
+    let startVb = { x: 0, y: 0 };
+
+    svg.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        dragging = true;
+        moved = false;
+        startClient = { x: e.clientX, y: e.clientY };
+        startVb = { x: vb.x, y: vb.y };
+        if (svg.setPointerCapture) {
+            try { svg.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        }
+    });
+
+    svg.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startClient.x;
+        const dy = e.clientY - startClient.y;
+        if (Math.hypot(dx, dy) > 4) moved = true;
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        vb.x = startVb.x - dx * (vb.w / rect.width);
+        vb.y = startVb.y - dy * (vb.h / rect.height);
+        applyViewBox();
+    });
+
+    const endDrag = () => { dragging = false; };
+    svg.addEventListener('pointerup', endDrag);
+    svg.addEventListener('pointercancel', endDrag);
+
+    // Tooltip on hover / tap
+    const showTooltipForTarget = (target, clientX, clientY) => {
+        if (!target || !target.dataset || !target.dataset.name) {
+            tooltip.classList.add('hidden');
+            return;
+        }
+        const { name, emoji, code, count, tier } = target.dataset;
+        const n = Number(count || 0);
+        const prefix = emoji ? `${emoji} ` : '';
+        let statusText = '';
+        if (n > 0) {
+            const role = tier === 'ambassador' ? 'Embajador' : 'Cuerpo diplomático';
+            statusText = `${n} captura${n === 1 ? '' : 's'} · ${role}`;
+        } else if (code) {
+            statusText = `Sin capturar (${code})`;
+        }
+
+        tooltip.innerHTML = statusText
+            ? `<div class="font-semibold">${escapeAttr(prefix + name)}</div><div class="text-[11px] opacity-85">${escapeAttr(statusText)}</div>`
+            : `<div class="font-semibold">${escapeAttr(prefix + name)}</div>`;
+        tooltip.classList.remove('hidden');
+
+        const rect = root.getBoundingClientRect();
+        if (rect.width && rect.height) {
+            const relX = clientX - rect.left;
+            const relY = clientY - rect.top;
+            const left = Math.min(rect.width - 150, Math.max(8, relX + 12));
+            const top = Math.max(8, relY - 44);
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${top}px`;
+        }
+    };
+
+    svg.addEventListener('pointermove', (e) => {
+        if (dragging && moved) {
+            tooltip.classList.add('hidden');
+            return;
+        }
+        const target = e.target;
+        if (target && (target.tagName === 'path' || target.tagName === 'circle')) {
+            showTooltipForTarget(target, e.clientX, e.clientY);
+        } else {
+            tooltip.classList.add('hidden');
+        }
+    });
+
+    svg.addEventListener('pointerleave', () => {
+        tooltip.classList.add('hidden');
+    });
+
+    svg.addEventListener('click', (e) => {
+        if (moved) return;
+        const target = e.target;
+        if (!target || (target.tagName !== 'path' && target.tagName !== 'circle')) return;
+        const code = target.dataset.code;
+        const count = Number(target.dataset.count || 0);
+        if (count > 0 && code && typeof onSelectCountry === 'function') {
+            onSelectCountry(code);
+        } else {
+            showTooltipForTarget(target, e.clientX, e.clientY);
+        }
+    });
+
+    return summary;
+}
+
+/**
+ * Open a large modal dialog with an expanded interactive SVG world map.
+ */
+export function openWorldMapModal(patentes, { isDark = false, onSelectCountry = null } = {}) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 sm:p-5 w-[96vw] max-w-5xl mx-auto';
+    dialog.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Planisferio</h2>
+            <button type="button" data-close-map-modal class="px-3 py-1 text-sm rounded-md bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600">Cerrar</button>
+        </div>
+        <div data-modal-map-mount></div>
+    `;
+    document.body.appendChild(dialog);
+    dialog.showModal();
+
+    const mount = dialog.querySelector('[data-modal-map-mount]');
+    void renderInteractiveWorldMap(mount, patentes, {
+        isDark,
+        expanded: true,
+        onSelectCountry: onSelectCountry
+            ? (code) => {
+                  dialog.close();
+                  onSelectCountry(code);
+              }
+            : null,
+    }).catch(() => {});
+
+    dialog.querySelector('[data-close-map-modal]')?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+        if (e.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => dialog.remove());
 }

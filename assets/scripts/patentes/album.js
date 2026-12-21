@@ -3,7 +3,7 @@
  */
 import { countryFlags } from './data/flags.js';
 import { computeAchievements, computeStats, isOrgCode } from './stats.js';
-import { computeCountryCaptureTiers, renderInlineWorldMap } from './world-map.js';
+import { computeCountryCaptureTiers, openWorldMapModal, renderInteractiveWorldMap } from './world-map.js';
 
 let albumFilter = 'countries'; // 'countries' | 'orgs'
 
@@ -140,14 +140,20 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
             </div>
 
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">Planisferio</h3>
-                    <button type="button" id="share-world-map-btn"
-                        class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">
-                        Compartir planisferio
-                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" id="expand-world-map-btn"
+                            class="px-3 py-1.5 text-sm font-medium rounded-md bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 shrink-0">
+                            Expandir
+                        </button>
+                        <button type="button" id="share-world-map-btn"
+                            class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">
+                            Compartir planisferio
+                        </button>
+                    </div>
                 </div>
-                <canvas id="album-world-map" class="w-full h-auto rounded-lg block"></canvas>
+                <div id="album-world-map"></div>
                 <div class="flex flex-wrap gap-4 text-xs text-gray-600 dark:text-gray-300">
                     <span class="inline-flex items-center gap-1.5">
                         <span class="w-3 h-3 rounded-sm bg-amber-600 dark:bg-amber-500 inline-block"></span>
@@ -186,10 +192,20 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
         </div>
     `;
 
-    const mapCanvas = container.querySelector('#album-world-map');
-    if (mapCanvas && typeof fetch === 'function') {
-        const isDark = document.documentElement?.classList?.contains('dark') || false;
-        void renderInlineWorldMap(mapCanvas, patentes, { isDark }).catch(() => {});
+    const mapMount = container.querySelector('#album-world-map');
+    const isDark = document.documentElement?.classList?.contains('dark') || false;
+    if (mapMount && typeof fetch === 'function') {
+        void renderInteractiveWorldMap(mapMount, patentes, { isDark, onSelectCountry }).catch(() => {});
+    }
+
+    const expandMapBtn = container.querySelector('#expand-world-map-btn');
+    if (expandMapBtn) {
+        expandMapBtn.addEventListener('click', () => {
+            openWorldMapModal(patentes, {
+                isDark: document.documentElement?.classList?.contains('dark') || false,
+                onSelectCountry,
+            });
+        });
     }
 
     const shareMapBtn = container.querySelector('#share-world-map-btn');
