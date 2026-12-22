@@ -154,7 +154,7 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
                     </div>
                 </div>
                 <div id="album-world-map"></div>
-                <div class="flex flex-wrap gap-4 text-xs text-gray-600 dark:text-gray-300">
+                <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-300">
                     <span class="inline-flex items-center gap-1.5">
                         <span class="w-3 h-3 rounded-sm bg-amber-600 dark:bg-amber-500 inline-block"></span>
                         Embajador (${mapSummary.ambassadorCount})
@@ -164,8 +164,16 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
                         Cuerpo diplomático (${mapSummary.diplomaticOnlyCount})
                     </span>
                     <span class="inline-flex items-center gap-1.5">
-                        <span class="w-3 h-3 rounded-sm bg-slate-300 dark:bg-slate-700 inline-block"></span>
+                        <span class="w-3 h-3 rounded-sm bg-slate-300 dark:bg-slate-600 inline-block"></span>
                         Sin capturar (${mapSummary.remainingCount})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-slate-400 dark:bg-slate-800 border border-slate-500/40 inline-block"></span>
+                        Sin embajada
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-[#fef9e7] dark:bg-slate-100 border border-slate-400 inline-block"></span>
+                        Anfitrión (AR)
                     </span>
                 </div>
             </div>

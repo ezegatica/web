@@ -24,10 +24,33 @@ export const ISO2_TO_NUMERIC = {
     pl: '616', pt: '620', gb: '826', ro: '642', ru: '643', rs: '688', sy: '760', za: '710',
     se: '752', ch: '756', th: '764', tn: '788', tr: '792', ua: '804', uy: '858', ve: '862',
     vn: '704', ps: '275', az: '031', ge: '268', qa: '634', me: '499',
+    // Special map-only entries
+    ar: '032', // Host country (Argentina)
+    lu: '442', // Shared embassy via Belgium
 };
 
-const NUMERIC_TO_ISO2 = Object.fromEntries(
-    Object.entries(ISO2_TO_NUMERIC).map(([iso2, num]) => [num, iso2])
+const NUMERIC_TO_ISO2 = {
+    ...Object.fromEntries(Object.entries(ISO2_TO_NUMERIC).map(([iso2, num]) => [num, iso2])),
+    '238': 'ar', // Islas Malvinas (Argentina)
+};
+
+// Display names for countries referenced in shared embassies / host overrides
+const EXTRA_COUNTRY_NAMES = {
+    ar: 'Argentina',
+    lu: 'Luxemburgo',
+    li: 'Liechtenstein',
+};
+
+// Host ISO-2 -> list of ISO-2 countries represented by that embassy in Buenos Aires
+export const SHARED_EMBASSIES = {
+    be: ['lu'], // Bélgica representa consularmente a Luxemburgo
+    ch: ['li'], // Suiza representa a Liechtenstein (tratado bilateral)
+};
+
+export const SHARED_HOST_BY_ISO2 = Object.fromEntries(
+    Object.entries(SHARED_EMBASSIES).flatMap(([host, guests]) =>
+        guests.map((guest) => [guest, host])
+    )
 );
 
 const ISO2_TO_DIPLOMATIC_CODE = Object.fromEntries(
@@ -35,6 +58,13 @@ const ISO2_TO_DIPLOMATIC_CODE = Object.fromEntries(
         .filter(([code, flag]) => !isOrgCode(code) && flag.iso2 && flag.iso2 !== 'eu')
         .map(([code, flag]) => [flag.iso2, code])
 );
+
+function getCountryLabel(iso2, fallback = 'Territorio') {
+    const code = iso2 ? ISO2_TO_DIPLOMATIC_CODE[iso2] : null;
+    if (code && countryFlags[code]?.shortName) return countryFlags[code].shortName;
+    if (iso2 && EXTRA_COUNTRY_NAMES[iso2]) return EXTRA_COUNTRY_NAMES[iso2];
+    return fallback;
+}
 
 // Microstates too small to appear as polygons in 110m resolution -> drawn as pin dots if captured
 const MICROSTATE_COORDS = {
@@ -49,6 +79,8 @@ let cachedFeatures = null;
  * Determine capture tier and counts per ISO-2 country from captured license plates.
  * 'ambassador' if ANY plate for that country ends in 'A' (Jefe de Misión),
  * 'diplomatic' if captured without Chief of Mission plate.
+ * Countries sharing an embassy inherit their host's visual tier (`sharedTiers`)
+ * without inflating the official count of sovereign diplomatic codes.
  * @param {Array} patentes
  */
 export function computeCountryCaptureTiers(patentes) {
@@ -73,6 +105,16 @@ export function computeCountryCaptureTiers(patentes) {
         }
     }
 
+    // Visual tiers include countries represented via a shared embassy
+    const visualTiers = { ...tiers };
+    Object.entries(SHARED_EMBASSIES).forEach(([hostIso2, guestIso2List]) => {
+        if (tiers[hostIso2]) {
+            guestIso2List.forEach((guestIso2) => {
+                visualTiers[guestIso2] = tiers[hostIso2];
+            });
+        }
+    });
+
     let ambassadorCount = 0;
     let diplomaticOnlyCount = 0;
     Object.values(tiers).forEach((t) => {
@@ -86,6 +128,7 @@ export function computeCountryCaptureTiers(patentes) {
 
     return {
         tiers,
+        visualTiers,
         counts,
         ambassadorCount,
         diplomaticOnlyCount,
@@ -176,9 +219,10 @@ export function decodeTopoCountries(topo) {
             }
         }
 
+        const isMalvinas = id === '238';
         features.push({
             id,
-            name: geom.properties?.name || null,
+            name: isMalvinas ? 'Islas Malvinas (Argentina)' : (geom.properties?.name || null),
             iso2: NUMERIC_TO_ISO2[id] || null,
             rings,
         });
@@ -247,9 +291,47 @@ async function loadWorldFeatures(topoDataOverride = null) {
 }
 
 /**
+ * Shared color palette for both Canvas 2D and SVG world maps.
+ */
+function getMapColors(isDark) {
+    return isDark
+        ? {
+              bg: '#0f172a',
+              host: '#f1f5f9',       // Argentina + Malvinas: pastel white
+              ambassador: '#f59e0b', // Captured chief of mission (A)
+              diplomatic: '#38bdf8', // Captured diplomatic/consular/other
+              uncaptured: '#475569', // Has embassy in Argentina, not yet captured
+              noEmbassy: '#1e293b',  // No diplomatic plate code / no resident embassy
+              stroke: '#0f172a',
+              hostStroke: '#94a3b8',
+          }
+        : {
+              bg: '#f1f5f9',
+              host: '#fef9e7',       // Argentina + Malvinas: warm pastel white
+              ambassador: '#d97706',
+              diplomatic: '#0284c7',
+              uncaptured: '#cbd5e1',
+              noEmbassy: '#94a3b8',
+              stroke: '#f8fafc',
+              hostStroke: '#64748b',
+          };
+}
+
+function getFeatureFill(feat, visualTiers, colors) {
+    if (feat.iso2 === 'ar') return colors.host;
+    const tier = feat.iso2 ? visualTiers[feat.iso2] : null;
+    if (tier === 'ambassador') return colors.ambassador;
+    if (tier === 'diplomatic') return colors.diplomatic;
+    const hasEmbassy = Boolean(
+        feat.iso2 && (ISO2_TO_DIPLOMATIC_CODE[feat.iso2] || SHARED_HOST_BY_ISO2[feat.iso2])
+    );
+    return hasEmbassy ? colors.uncaptured : colors.noEmbassy;
+}
+
+/**
  * Draw just the map polygons onto an existing canvas region (reusable for inline preview & share card).
  */
-function paintMapIntoRect(ctx, features, tiers, { x, y, w, h, isDark }) {
+function paintMapIntoRect(ctx, features, visualTiers, { x, y, w, h, isDark }) {
     // Bounds of Natural Earth projection for lat [-56..83], lon [-180..180]
     const minX = -2.74;
     const maxX = 2.74;
@@ -267,32 +349,15 @@ function paintMapIntoRect(ctx, features, tiers, { x, y, w, h, isDark }) {
         return [offsetX + px * mapScale, offsetY + py * mapScale];
     };
 
-    const colors = isDark
-        ? {
-              ambassador: '#f59e0b',
-              diplomatic: '#38bdf8',
-              uncaptured: '#334155',
-              stroke: '#0f172a',
-          }
-        : {
-              ambassador: '#d97706',
-              diplomatic: '#0284c7',
-              uncaptured: '#cbd5e1',
-              stroke: '#f8fafc',
-          };
+    const colors = getMapColors(isDark);
 
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(0.5, mapScale * 0.004);
-    ctx.strokeStyle = colors.stroke;
 
     for (const feat of features) {
-        const tier = feat.iso2 ? tiers[feat.iso2] : null;
-        ctx.fillStyle =
-            tier === 'ambassador'
-                ? colors.ambassador
-                : tier === 'diplomatic'
-                ? colors.diplomatic
-                : colors.uncaptured;
+        const isHost = feat.iso2 === 'ar';
+        ctx.fillStyle = getFeatureFill(feat, visualTiers, colors);
+        ctx.strokeStyle = isHost ? colors.hostStroke : colors.stroke;
+        ctx.lineWidth = Math.max(isHost ? 0.8 : 0.5, mapScale * (isHost ? 0.005 : 0.004));
 
         ctx.beginPath();
         for (const ring of feat.rings) {
@@ -309,7 +374,7 @@ function paintMapIntoRect(ctx, features, tiers, { x, y, w, h, isDark }) {
 
     // Draw microstate dots (Santa Sede & Orden de Malta) only when captured (so they stand out)
     Object.entries(MICROSTATE_COORDS).forEach(([iso2, [lon, lat]]) => {
-        const tier = tiers[iso2];
+        const tier = visualTiers[iso2];
         if (!tier) return;
         const [px, py] = toPx(lon, lat);
         const r = Math.max(3.5, mapScale * 0.025);
@@ -345,7 +410,7 @@ export async function renderInlineWorldMap(canvas, patentes, { isDark = false, t
     roundRectPath(ctx, 0, 0, w, h, 10);
     ctx.fill();
 
-    paintMapIntoRect(ctx, features, summary.tiers, { x: 10, y: 10, w: w - 20, h: h - 20, isDark });
+    paintMapIntoRect(ctx, features, summary.visualTiers, { x: 10, y: 10, w: w - 20, h: h - 20, isDark });
     return summary;
 }
 
@@ -367,15 +432,13 @@ export async function renderWorldMapCardToCanvas(patentes, { isDark = false, top
     if (!ctx) throw new Error('Canvas 2D context unavailable');
     ctx.scale(scale, scale);
 
-    const bg = isDark ? '#0f172a' : '#f8fafc';
+    const colors = getMapColors(isDark);
+    const bg = colors.bg;
     const mapBg = isDark ? '#162032' : '#eef2f6';
     const textPrimary = isDark ? '#f8fafc' : '#0f172a';
     const textMuted = isDark ? '#94a3b8' : '#475569';
     const accent = isDark ? '#38bdf8' : '#0284c7';
     const border = isDark ? '#334155' : '#cbd5e1';
-    const gold = isDark ? '#f59e0b' : '#d97706';
-    const blue = isDark ? '#38bdf8' : '#0284c7';
-    const gray = isDark ? '#334155' : '#cbd5e1';
 
     // Card surface
     ctx.fillStyle = bg;
@@ -408,7 +471,7 @@ export async function renderWorldMapCardToCanvas(patentes, { isDark = false, top
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    paintMapIntoRect(ctx, features, summary.tiers, {
+    paintMapIntoRect(ctx, features, summary.visualTiers, {
         x: mapX + 16,
         y: mapY + 12,
         w: mapW - 32,
@@ -416,11 +479,11 @@ export async function renderWorldMapCardToCanvas(patentes, { isDark = false, top
         isDark,
     });
 
-    // Legend row (optically centered dots + labels)
+    // Legend row (minimalist 3-item legend on exported PNG; full 5-item legend stays on the web UI)
     const legendItems = [
-        { color: gold, label: `Embajador (${summary.ambassadorCount})` },
-        { color: blue, label: `Cuerpo diplomático (${summary.diplomaticOnlyCount})` },
-        { color: gray, label: `Sin capturar (${summary.remainingCount})` },
+        { color: colors.ambassador, label: `Embajador (${summary.ambassadorCount})` },
+        { color: colors.diplomatic, label: `Cuerpo diplomático (${summary.diplomaticOnlyCount})` },
+        { color: colors.uncaptured, label: `Sin capturar (${summary.remainingCount})` },
     ];
     const legendCenterY = 496;
     const dotSize = 12;
@@ -552,21 +615,7 @@ export async function renderInteractiveWorldMap(
     const summary = computeCountryCaptureTiers(patentes);
     const toSvg = createSvgProjector(SVG_BASE_W, SVG_BASE_H);
 
-    const colors = isDark
-        ? {
-              bg: '#0f172a',
-              ambassador: '#f59e0b',
-              diplomatic: '#38bdf8',
-              uncaptured: '#334155',
-              stroke: '#0f172a',
-          }
-        : {
-              bg: '#f1f5f9',
-              ambassador: '#d97706',
-              diplomatic: '#0284c7',
-              uncaptured: '#cbd5e1',
-              stroke: '#f8fafc',
-          };
+    const colors = getMapColors(isDark);
 
     const pathsHtml = features
         .map((feat) => {
@@ -578,33 +627,45 @@ export async function renderInteractiveWorldMap(
                 }
                 dParts.push('Z');
             }
-            const tier = feat.iso2 ? summary.tiers[feat.iso2] : null;
-            const fill =
-                tier === 'ambassador'
-                    ? colors.ambassador
-                    : tier === 'diplomatic'
-                    ? colors.diplomatic
-                    : colors.uncaptured;
+            const isHost = feat.iso2 === 'ar';
+            const fill = getFeatureFill(feat, summary.visualTiers, colors);
+            const stroke = isHost ? colors.hostStroke : colors.stroke;
+            const strokeWidth = isHost ? '0.9' : '0.6';
+
             const dipCode = feat.iso2 ? ISO2_TO_DIPLOMATIC_CODE[feat.iso2] || '' : '';
             const count = feat.iso2 ? summary.counts[feat.iso2] || 0 : 0;
+            const tier = feat.iso2 ? summary.visualTiers[feat.iso2] || '' : '';
             const flag = dipCode ? countryFlags[dipCode] : null;
-            const displayName = flag?.shortName || feat.name || 'Territorio';
-            const emoji = flag?.emoji || '';
+            const displayName =
+                feat.id === '238'
+                    ? 'Islas Malvinas (Argentina)'
+                    : isHost
+                    ? 'Argentina'
+                    : getCountryLabel(feat.iso2, feat.name || 'Territorio');
+            const emoji = isHost ? '🇦🇷' : (flag?.emoji || '');
 
-            return `<path d="${dParts.join('')}" fill="${fill}" fill-rule="evenodd" stroke="${colors.stroke}" stroke-width="0.6" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(feat.iso2 || '')}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(displayName)}" data-emoji="${escapeAttr(emoji)}" data-count="${count}" data-tier="${escapeAttr(tier || '')}" class="transition-opacity duration-100 hover:opacity-80 ${count > 0 ? 'cursor-pointer' : ''}"></path>`;
+            // Shared embassy notes (mutual host <-> guest)
+            const sharedGuests = feat.iso2 && SHARED_EMBASSIES[feat.iso2]
+                ? SHARED_EMBASSIES[feat.iso2].map((g) => getCountryLabel(g, g.toUpperCase())).join(', ')
+                : '';
+            const sharedHostIso2 = feat.iso2 ? SHARED_HOST_BY_ISO2[feat.iso2] || '' : '';
+            const sharedHostName = sharedHostIso2 ? getCountryLabel(sharedHostIso2, sharedHostIso2.toUpperCase()) : '';
+            const hasEmbassy = Boolean(dipCode || sharedHostIso2);
+
+            return `<path d="${dParts.join('')}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(feat.iso2 || '')}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(displayName)}" data-emoji="${escapeAttr(emoji)}" data-count="${count}" data-tier="${escapeAttr(tier)}" data-host="${isHost ? '1' : '0'}" data-has-embassy="${hasEmbassy ? '1' : '0'}" data-shared-guests="${escapeAttr(sharedGuests)}" data-shared-host="${escapeAttr(sharedHostName)}" class="transition-opacity duration-100 hover:opacity-80 ${count > 0 ? 'cursor-pointer' : ''}"></path>`;
         })
         .join('');
 
     const dotsHtml = Object.entries(MICROSTATE_COORDS)
-        .filter(([iso2]) => Boolean(summary.tiers[iso2]))
+        .filter(([iso2]) => Boolean(summary.visualTiers[iso2]))
         .map(([iso2, [lon, lat]]) => {
             const [px, py] = toSvg(lon, lat);
-            const tier = summary.tiers[iso2];
+            const tier = summary.visualTiers[iso2];
             const dipCode = ISO2_TO_DIPLOMATIC_CODE[iso2] || '';
             const flag = dipCode ? countryFlags[dipCode] : null;
             const count = summary.counts[iso2] || 0;
             const fill = tier === 'ambassador' ? colors.ambassador : colors.diplomatic;
-            return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${fill}" stroke="${colors.stroke}" stroke-width="1" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(iso2)}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(flag?.shortName || iso2)}" data-emoji="${escapeAttr(flag?.emoji || '')}" data-count="${count}" data-tier="${escapeAttr(tier)}" class="cursor-pointer hover:opacity-85"></circle>`;
+            return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${fill}" stroke="${colors.stroke}" stroke-width="1" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(iso2)}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(flag?.shortName || iso2)}" data-emoji="${escapeAttr(flag?.emoji || '')}" data-count="${count}" data-tier="${escapeAttr(tier)}" data-has-embassy="1" class="cursor-pointer hover:opacity-85"></circle>`;
         })
         .join('');
 
@@ -708,20 +769,36 @@ export async function renderInteractiveWorldMap(
             tooltip.classList.add('hidden');
             return;
         }
-        const { name, emoji, code, count, tier } = target.dataset;
+        const { name, emoji, code, count, tier, host, hasEmbassy, sharedGuests, sharedHost } = target.dataset;
         const n = Number(count || 0);
         const prefix = emoji ? `${emoji} ` : '';
-        let statusText = '';
-        if (n > 0) {
+        const lines = [];
+
+        if (host === '1') {
+            lines.push('País anfitrión');
+        } else if (n > 0) {
             const role = tier === 'ambassador' ? 'Embajador' : 'Cuerpo diplomático';
-            statusText = `${n} captura${n === 1 ? '' : 's'} · ${role}`;
+            lines.push(`${n} captura${n === 1 ? '' : 's'}, ${role}`);
+        } else if (sharedHost) {
+            if (tier) {
+                const role = tier === 'ambassador' ? 'Embajador' : 'Cuerpo diplomático';
+                lines.push(`Capturado vía ${sharedHost} (${role})`);
+            }
+            lines.push(`Comparte embajada con ${sharedHost}`);
         } else if (code) {
-            statusText = `Sin capturar (${code})`;
+            lines.push(`Sin capturar (${code})`);
+        } else if (hasEmbassy === '0') {
+            lines.push('Sin embajada en Argentina');
         }
 
-        tooltip.innerHTML = statusText
-            ? `<div class="font-semibold">${escapeAttr(prefix + name)}</div><div class="text-[11px] opacity-85">${escapeAttr(statusText)}</div>`
-            : `<div class="font-semibold">${escapeAttr(prefix + name)}</div>`;
+        if (sharedGuests) {
+            lines.push(`Representa a: ${sharedGuests}`);
+        }
+
+        const subHtml = lines
+            .map((line) => `<div class="text-[11px] opacity-85">${escapeAttr(line)}</div>`)
+            .join('');
+        tooltip.innerHTML = `<div class="font-semibold">${escapeAttr(prefix + name)}</div>${subHtml}`;
         tooltip.classList.remove('hidden');
 
         const rect = root.getBoundingClientRect();

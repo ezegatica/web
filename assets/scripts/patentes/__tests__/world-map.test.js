@@ -40,13 +40,25 @@ describe('world-map.js', () => {
         expect(summary.capturedCount).toBe(3);
     });
 
-    test('decodeTopoCountries decodes real world-countries-110m.json without Antarctica', () => {
+    test('decodeTopoCountries maps Islas Malvinas (238) to Argentina without Antarctica', () => {
         const features = decodeTopoCountries(topoData);
         expect(features.length).toBe(176); // 177 minus Antarctica (010)
         expect(features.some((f) => f.id === '010')).toBe(false);
         expect(features.some((f) => f.iso2 === 'fr')).toBe(true);
         expect(features.some((f) => f.iso2 === 'cn')).toBe(true);
         expect(features.some((f) => f.iso2 === 'ru')).toBe(true);
+        const malvinas = features.find((f) => f.id === '238');
+        expect(malvinas).toBeDefined();
+        expect(malvinas.iso2).toBe('ar');
+        expect(malvinas.name).toBe('Islas Malvinas (Argentina)');
+    });
+
+    test('computeCountryCaptureTiers propagates shared embassy (Belgium -> Luxembourg) without inflating count', () => {
+        const summary = computeCountryCaptureTiers([{ patente: 'D003AKA' }]); // Belgium Ambassador
+        expect(summary.tiers.be).toBe('ambassador');
+        expect(summary.tiers.lu).toBeUndefined();
+        expect(summary.visualTiers.lu).toBe('ambassador');
+        expect(summary.capturedCount).toBe(1);
     });
 
     test('renderWorldMapCardToCanvas draws 1920x1120 Canvas 2D card with ambassador/diplomatic legend', async () => {
@@ -135,5 +147,18 @@ describe('world-map.js', () => {
         // Click on captured country triggers onSelectCountry('AO')
         caPath.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(onSelectCountry).toHaveBeenCalledWith('AO');
+
+        // Argentina & Islas Malvinas both flagged as host ('1')
+        const malvinasPath = Array.from(container.querySelectorAll('path[data-iso2="ar"]')).find((el) =>
+            el.dataset.name.includes('Malvinas')
+        );
+        expect(malvinasPath).toBeDefined();
+        expect(malvinasPath.dataset.host).toBe('1');
+
+        // Shared embassy mutual metadata: Belgium <-> Luxembourg
+        const bePath = container.querySelector('path[data-iso2="be"]');
+        const luPath = container.querySelector('path[data-iso2="lu"]');
+        expect(bePath.dataset.sharedGuests).toContain('Luxemburgo');
+        expect(luPath.dataset.sharedHost).toBe('Bélgica');
     });
 });
