@@ -110,6 +110,9 @@ describe('world-map.js', () => {
 
         expect(container.querySelector('#album-world-map')).not.toBeNull();
         expect(container.querySelector('#expand-world-map-btn')).not.toBeNull();
+        expect(container.textContent.indexOf('Planisferio')).toBeLessThan(
+            container.textContent.indexOf('Progreso del Álbum')
+        );
         expect(container.textContent).toContain('Embajador (1)');
         expect(container.textContent).toContain('Cuerpo diplomático (1)');
         container.querySelector('#share-world-map-btn').click();
@@ -121,7 +124,7 @@ describe('world-map.js', () => {
         const onSelectCountry = jest.fn();
         await renderInteractiveWorldMap(
             container,
-            [{ patente: 'D001AOA' }, { patente: 'D002AOI' }, { patente: 'D003AAA' }],
+            [{ patente: 'D001AOA' }, { patente: 'D002AOI' }, { patente: 'D003AAA' }, { patente: 'D004AKA' }],
             { isDark: true, topoDataOverride: topoData, onSelectCountry }
         );
 
@@ -155,10 +158,19 @@ describe('world-map.js', () => {
         expect(malvinasPath).toBeDefined();
         expect(malvinasPath.dataset.host).toBe('1');
 
-        // Shared embassy mutual metadata: Belgium <-> Luxembourg
+        // Shared embassy mutual metadata: Belgium <-> Luxembourg (clicking LU navigates to host AK)
         const bePath = container.querySelector('path[data-iso2="be"]');
         const luPath = container.querySelector('path[data-iso2="lu"]');
         expect(bePath.dataset.sharedGuests).toContain('Luxemburgo');
         expect(luPath.dataset.sharedHost).toBe('Bélgica');
+
+        // Pointer capture must not engage on a simple click (avoids retargeting click to <svg>)
+        svg.setPointerCapture = jest.fn();
+        luPath.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+        luPath.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+        expect(svg.setPointerCapture).not.toHaveBeenCalled();
+
+        luPath.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(onSelectCountry).toHaveBeenCalledWith('AK');
     });
 });

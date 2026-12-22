@@ -133,15 +133,8 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
     container.innerHTML = `
         <div class="space-y-6">
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
-                <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100">Progreso del Álbum</h2>
-                ${buildProgressBar('Países / Embajadas', stats.uniqueCountries, stats.totalCountriesAvailable, 'bg-primary-500')}
-                ${buildProgressBar('Organismos y Fundaciones', stats.uniqueOrgs, stats.totalOrgsAvailable, 'bg-emerald-500')}
-                ${buildProgressBar('Continentes', stats.continentsCovered.length, 5, 'bg-amber-500')}
-            </div>
-
-            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">Planisferio</h3>
+                    <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100">Planisferio</h2>
                     <div class="flex gap-2">
                         <button type="button" id="expand-world-map-btn"
                             class="px-3 py-1.5 text-sm font-medium rounded-md bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 shrink-0">
@@ -176,6 +169,13 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
                         Anfitrión (AR)
                     </span>
                 </div>
+            </div>
+
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
+                <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">Progreso del Álbum</h3>
+                ${buildProgressBar('Países / Embajadas', stats.uniqueCountries, stats.totalCountriesAvailable, 'bg-primary-500')}
+                ${buildProgressBar('Organismos y Fundaciones', stats.uniqueOrgs, stats.totalOrgsAvailable, 'bg-emerald-500')}
+                ${buildProgressBar('Continentes', stats.continentsCovered.length, 5, 'bg-amber-500')}
             </div>
 
             <div>

@@ -651,8 +651,11 @@ export async function renderInteractiveWorldMap(
             const sharedHostIso2 = feat.iso2 ? SHARED_HOST_BY_ISO2[feat.iso2] || '' : '';
             const sharedHostName = sharedHostIso2 ? getCountryLabel(sharedHostIso2, sharedHostIso2.toUpperCase()) : '';
             const hasEmbassy = Boolean(dipCode || sharedHostIso2);
+            const sharedHostDipCode = sharedHostIso2 ? ISO2_TO_DIPLOMATIC_CODE[sharedHostIso2] || '' : '';
+            const effectiveCount = count || (sharedHostIso2 ? summary.counts[sharedHostIso2] || 0 : 0);
+            const clickCode = count > 0 ? dipCode : (effectiveCount > 0 ? sharedHostDipCode : '');
 
-            return `<path d="${dParts.join('')}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(feat.iso2 || '')}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(displayName)}" data-emoji="${escapeAttr(emoji)}" data-count="${count}" data-tier="${escapeAttr(tier)}" data-host="${isHost ? '1' : '0'}" data-has-embassy="${hasEmbassy ? '1' : '0'}" data-shared-guests="${escapeAttr(sharedGuests)}" data-shared-host="${escapeAttr(sharedHostName)}" class="transition-opacity duration-100 hover:opacity-80 ${count > 0 ? 'cursor-pointer' : ''}"></path>`;
+            return `<path d="${dParts.join('')}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${strokeWidth}" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(feat.iso2 || '')}" data-code="${escapeAttr(dipCode)}" data-click-code="${escapeAttr(clickCode)}" data-name="${escapeAttr(displayName)}" data-emoji="${escapeAttr(emoji)}" data-count="${count}" data-tier="${escapeAttr(tier)}" data-host="${isHost ? '1' : '0'}" data-has-embassy="${hasEmbassy ? '1' : '0'}" data-shared-guests="${escapeAttr(sharedGuests)}" data-shared-host="${escapeAttr(sharedHostName)}" class="transition-opacity duration-100 hover:opacity-80 ${clickCode ? 'cursor-pointer' : ''}"></path>`;
         })
         .join('');
 
@@ -665,7 +668,7 @@ export async function renderInteractiveWorldMap(
             const flag = dipCode ? countryFlags[dipCode] : null;
             const count = summary.counts[iso2] || 0;
             const fill = tier === 'ambassador' ? colors.ambassador : colors.diplomatic;
-            return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${fill}" stroke="${colors.stroke}" stroke-width="1" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(iso2)}" data-code="${escapeAttr(dipCode)}" data-name="${escapeAttr(flag?.shortName || iso2)}" data-emoji="${escapeAttr(flag?.emoji || '')}" data-count="${count}" data-tier="${escapeAttr(tier)}" data-has-embassy="1" class="cursor-pointer hover:opacity-85"></circle>`;
+            return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${fill}" stroke="${colors.stroke}" stroke-width="1" vector-effect="non-scaling-stroke" data-iso2="${escapeAttr(iso2)}" data-code="${escapeAttr(dipCode)}" data-click-code="${escapeAttr(count > 0 ? dipCode : '')}" data-name="${escapeAttr(flag?.shortName || iso2)}" data-emoji="${escapeAttr(flag?.emoji || '')}" data-count="${count}" data-tier="${escapeAttr(tier)}" data-has-embassy="1" class="cursor-pointer hover:opacity-85"></circle>`;
         })
         .join('');
 
@@ -733,6 +736,7 @@ export async function renderInteractiveWorldMap(
     // Drag to pan (mouse & touch via pointer events)
     let dragging = false;
     let moved = false;
+    let activePointerId = null;
     let startClient = { x: 0, y: 0 };
     let startVb = { x: 0, y: 0 };
 
@@ -740,18 +744,23 @@ export async function renderInteractiveWorldMap(
         if (e.button !== undefined && e.button !== 0) return;
         dragging = true;
         moved = false;
+        activePointerId = e.pointerId;
         startClient = { x: e.clientX, y: e.clientY };
         startVb = { x: vb.x, y: vb.y };
-        if (svg.setPointerCapture) {
-            try { svg.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-        }
     });
 
     svg.addEventListener('pointermove', (e) => {
         if (!dragging) return;
         const dx = e.clientX - startClient.x;
         const dy = e.clientY - startClient.y;
-        if (Math.hypot(dx, dy) > 4) moved = true;
+        if (!moved && Math.hypot(dx, dy) > 8) {
+            moved = true;
+            // Capture pointer only once dragging starts so normal clicks keep their path/circle target
+            if (svg.setPointerCapture && activePointerId != null) {
+                try { svg.setPointerCapture(activePointerId); } catch { /* ignore */ }
+            }
+        }
+        if (!moved) return;
         const rect = svg.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         vb.x = startVb.x - dx * (vb.w / rect.width);
@@ -759,7 +768,10 @@ export async function renderInteractiveWorldMap(
         applyViewBox();
     });
 
-    const endDrag = () => { dragging = false; };
+    const endDrag = () => {
+        dragging = false;
+        activePointerId = null;
+    };
     svg.addEventListener('pointerup', endDrag);
     svg.addEventListener('pointercancel', endDrag);
 
@@ -833,10 +845,10 @@ export async function renderInteractiveWorldMap(
         if (moved) return;
         const target = e.target;
         if (!target || (target.tagName !== 'path' && target.tagName !== 'circle')) return;
-        const code = target.dataset.code;
-        const count = Number(target.dataset.count || 0);
-        if (count > 0 && code && typeof onSelectCountry === 'function') {
-            onSelectCountry(code);
+        const clickCode = target.dataset.clickCode || target.dataset.code;
+        const hasCaptures = Boolean(target.dataset.clickCode) || Number(target.dataset.count || 0) > 0;
+        if (hasCaptures && clickCode && typeof onSelectCountry === 'function') {
+            onSelectCountry(clickCode);
         } else {
             showTooltipForTarget(target, e.clientX, e.clientY);
         }
