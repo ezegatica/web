@@ -14,7 +14,7 @@ import {
 } from '../scanner.js';
 import { normalizePatenteItem } from '../sync.js';
 import { getCartoTileLayer, showAllCapturedMap } from '../ui.js';
-import { sanitizeInput, updateDetailsDialog } from '../patentes.js';
+import { actualizarLista, sanitizeInput, updateDetailsDialog } from '../patentes.js';
 import { buildShareCard, renderPlateCardToCanvas, renderWrappedCardToCanvas } from '../share.js';
 
 beforeAll(() => {
@@ -382,5 +382,59 @@ describe('detail dialog vehicle row & share card', () => {
         expect(mockCtx.fillText).toHaveBeenCalledWith('Mis Patentes Capturadas', expect.any(Number), expect.any(Number));
 
         HTMLCanvasElement.prototype.getContext = origGetContext;
+    });
+
+    test('Ver filtradas button appears on active filter and plots only filtered plates', () => {
+        jest.useFakeTimers();
+        document.body.innerHTML = `
+            <div id="patentes-capturadas"></div>
+            <dialog id="map-dialog">
+                <h1 id="map-title"></h1>
+                <div id="map-container"></div>
+            </dialog>
+        `;
+        const mockPopup = { bindPopup: jest.fn().mockReturnThis() };
+        const mockMarker = { addTo: jest.fn(() => mockPopup) };
+        global.L = {
+            map: jest.fn(() => ({ fitBounds: jest.fn(), invalidateSize: jest.fn(), remove: jest.fn() })),
+            tileLayer: jest.fn(() => ({ addTo: jest.fn() })),
+            latLng: jest.fn((lat, lon) => ({ lat, lon })),
+            latLngBounds: jest.fn(() => ({
+                extend: jest.fn(),
+                getSouthWest: jest.fn(() => ({ distanceTo: jest.fn(() => 2000) })),
+                getNorthEast: jest.fn(() => ({})),
+            })),
+            divIcon: jest.fn((opts) => opts),
+            marker: jest.fn(() => mockMarker),
+        };
+        localStorage.setItem('patentes', JSON.stringify([
+            { id: '1', patente: 'C013CYA', lat: -34.58, lon: -58.42, date: '2026-06-01T14:30:00.000Z', carMake: 'Chevrolet', carModel: 'Cruze' },
+            { id: '2', patente: 'D001BGA', lat: -34.59, lon: -58.40, date: '2026-06-02T10:00:00.000Z' },
+        ]));
+
+        // Without active filter, button is hidden
+        actualizarLista();
+        jest.runAllTimers();
+        expect(document.getElementById('ver-mapa-filtrado-btn')).toBeNull();
+
+        // Filter by "cruze" -> only 1 plate matches
+        const searchInput = document.getElementById('filter-search');
+        searchInput.value = 'cruze';
+        searchInput.dispatchEvent(new Event('input'));
+        jest.runAllTimers();
+
+        const filteredBtn = document.getElementById('ver-mapa-filtrado-btn');
+        expect(filteredBtn).not.toBeNull();
+        expect(filteredBtn.textContent).toBe('Ver filtradas (1)');
+
+        filteredBtn.click();
+        expect(document.getElementById('map-title').textContent).toBe('Mapa de patentes capturadas (1)');
+        expect(L.marker).toHaveBeenCalledTimes(1);
+
+        // Clean up filter state for subsequent tests
+        const clearBtn = document.getElementById('clear-filters-btn');
+        if (clearBtn) clearBtn.click();
+        jest.runAllTimers();
+        jest.useRealTimers();
     });
 });

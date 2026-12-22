@@ -8,6 +8,7 @@ import { initScanner } from './scanner.js';
 import { findRepeatSightingInfo } from './stats.js';
 import { renderAlbum } from './album.js';
 import { renderStatsView } from './stats-view.js';
+import { shareWorldMap } from './world-map.js';
 import { getAchievementLabel, handlePendingJoinFromUrl, renderGroupsView } from './groups.js';
 import { getServerAchievements, initSync, isCloudSyncActive, normalizePatenteItem, recordTombstones, scheduleSync } from './sync.js';
 
@@ -696,10 +697,34 @@ export function actualizarLista() {
     const patentes = JSON.parse(localStorage.getItem('patentes')) || [];
     const list = document.getElementById('patentes-capturadas');
 
-    // Header with general map button, export/import buttons (hidden once cloud sync is active unless devMode), and dev buttons
+    // Compute active filter & filtered list up front so header map buttons reflect the selection
+    const normalizedSearch = filterSearch.trim().toLowerCase();
+    const hasActiveFilter = Boolean(normalizedSearch || filterCategory !== 'all' || filterChiefOnly || filterCountryCode);
+    const filteredEntries = [];
+    patentes.forEach((item, globalIndex) => {
+        const plateUpper = String(item.patente || '').toUpperCase();
+        const code = extractCountryCodeFromPatente(plateUpper);
+
+        if (filterCountryCode && code !== filterCountryCode) return;
+        if (filterCategory !== 'all' && plateUpper.charAt(0) !== filterCategory) return;
+        if (filterChiefOnly && !/^[A-Z]\d{3}[A-Z]{2}A$/.test(plateUpper)) return;
+        if (normalizedSearch) {
+            const flag = getFlagForPatente(plateUpper);
+            const countryFull = code ? (countries[code] || '') : '';
+            const haystack = `${plateUpper} ${flag.shortName} ${countryFull} ${item.carMake || ''} ${item.carModel || ''}`.toLowerCase();
+            if (!haystack.includes(normalizedSearch)) return;
+        }
+        filteredEntries.push({ item, globalIndex });
+    });
+    const filteredPatentes = filteredEntries.map((e) => e.item);
+
+    // Header with general map button, filtered map button, export/import buttons (hidden once cloud sync is active unless devMode), and dev buttons
     let buttonsHtml = '';
     if (patentes.length > 0) {
         buttonsHtml += `<button id='ver-mapa-general-btn' class="px-3 py-1 bg-green-600 dark:bg-green-700 text-white rounded hover:bg-green-700 dark:hover:bg-green-600">Ver todas en mapa</button> `;
+        if (hasActiveFilter && filteredPatentes.length > 0) {
+            buttonsHtml += `<button id='ver-mapa-filtrado-btn' class="px-3 py-1 bg-sky-600 dark:bg-sky-700 text-white rounded hover:bg-sky-700 dark:hover:bg-sky-600">Ver filtradas (${filteredPatentes.length})</button> `;
+        }
     }
     if (!isCloudSyncActive() || devMode) {
         if (patentes.length > 0) {
@@ -720,6 +745,12 @@ export function actualizarLista() {
         if (albumEl) {
             renderAlbum(albumEl, patentes, {
                 serverAchievements: getServerAchievements(),
+                onShareWorldMap: () => {
+                    void shareWorldMap(patentes, {
+                        showErrorFn: showError,
+                        showInfoDialogFn: showInfoDialog,
+                    });
+                },
                 onSelectCountry: (code) => {
                     filterCountryCode = code;
                     filterSearch = '';
@@ -751,7 +782,6 @@ export function actualizarLista() {
             </div>
         `;
     } else {
-        const hasActiveFilter = Boolean(filterSearch || filterCategory !== 'all' || filterChiefOnly || filterCountryCode);
         const categoryOptionsHtml = Object.entries(categories)
             .map(([k, v]) => `<option value="${k}" ${filterCategory === k ? 'selected' : ''}>${k}: ${escapeHtmlAttr(v)}</option>`)
             .join('');
@@ -792,12 +822,14 @@ export function actualizarLista() {
     // Add event listeners for buttons
     setTimeout(() => {
         const verMapaGeneralBtn = document.getElementById('ver-mapa-general-btn');
+        const verMapaFiltradoBtn = document.getElementById('ver-mapa-filtrado-btn');
         const exportarBtn = document.getElementById('exportar-btn');
         const importarBtn = document.getElementById('importar-btn');
         const crearBtn = document.getElementById('crear-btn');
         const eliminarTodoBtn = document.getElementById('eliminar-todo-btn');
 
         if (verMapaGeneralBtn) verMapaGeneralBtn.addEventListener('click', () => showAllCapturedMap(patentes));
+        if (verMapaFiltradoBtn) verMapaFiltradoBtn.addEventListener('click', () => showAllCapturedMap(filteredPatentes));
         if (exportarBtn) exportarBtn.addEventListener('click', exportarPatentes);
         if (importarBtn) importarBtn.addEventListener('click', mostrarImportarDialog);
         if (crearBtn) crearBtn.addEventListener('click', mostrarCrearPatenteDialog);
@@ -860,27 +892,12 @@ export function actualizarLista() {
     const listElement = document.getElementById('patentes-lista');
     listElement.innerHTML = '';
 
-    // Filter while preserving original globalIndex for safe deletions
-    const normalizedSearch = filterSearch.trim().toLowerCase();
+    // Group filtered entries while preserving original globalIndex for safe deletions
     const groupedPatentes = {};
-    patentes.forEach((item, globalIndex) => {
-        const plateUpper = String(item.patente || '').toUpperCase();
-        const code = extractCountryCodeFromPatente(plateUpper);
-
-        if (filterCountryCode && code !== filterCountryCode) return;
-        if (filterCategory !== 'all' && plateUpper.charAt(0) !== filterCategory) return;
-        if (filterChiefOnly && !/^[A-Z]\d{3}[A-Z]{2}A$/.test(plateUpper)) return;
-        if (normalizedSearch) {
-            const flag = getFlagForPatente(plateUpper);
-            const countryFull = code ? (countries[code] || '') : '';
-            const haystack = `${plateUpper} ${flag.shortName} ${countryFull} ${item.carMake || ''} ${item.carModel || ''}`.toLowerCase();
-            if (!haystack.includes(normalizedSearch)) return;
-        }
-
+    filteredEntries.forEach(({ item, globalIndex }) => {
         if (!groupedPatentes[item.patente]) {
             groupedPatentes[item.patente] = [];
         }
-        // Store the original index in the global array for deletion purposes
         const enhancedItem = { ...item, globalIndex };
         groupedPatentes[item.patente].push(enhancedItem);
     });

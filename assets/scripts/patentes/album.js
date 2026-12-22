@@ -3,6 +3,7 @@
  */
 import { countryFlags } from './data/flags.js';
 import { computeAchievements, computeStats, isOrgCode } from './stats.js';
+import { computeCountryCaptureTiers, openWorldMapModal, renderInteractiveWorldMap } from './world-map.js';
 
 let albumFilter = 'countries'; // 'countries' | 'orgs'
 
@@ -45,17 +46,18 @@ function formatUnlockedDate(iso) {
 }
 
 /**
- * Render the Pokédex album, progress bars, and achievements into `container`.
+ * Render the Pokédex album, progress bars, painted world map, and achievements into `container`.
  * @param {HTMLElement} container
  * @param {Array} patentes
- * @param {{ onSelectCountry?: (code: string) => void, serverAchievements?: Record<string, string> }} [options]
+ * @param {{ onSelectCountry?: (code: string) => void, serverAchievements?: Record<string, string>, onShareWorldMap?: () => void }} [options]
  */
-export function renderAlbum(container, patentes, { onSelectCountry = null, serverAchievements = {} } = {}) {
+export function renderAlbum(container, patentes, { onSelectCountry = null, serverAchievements = {}, onShareWorldMap = null } = {}) {
     if (!container) return;
 
     const stats = computeStats(patentes);
     const achievements = computeAchievements(patentes, stats);
     const unlockedCount = achievements.filter((a) => a.unlocked).length;
+    const mapSummary = computeCountryCaptureTiers(patentes);
 
     const allCodes = Object.keys(countryFlags);
     const filteredCodes = allCodes
@@ -131,7 +133,46 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
     container.innerHTML = `
         <div class="space-y-6">
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
-                <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100">Progreso del Álbum</h2>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-lg font-bold text-gray-900 dark:text-gray-100">Planisferio</h2>
+                    <div class="flex gap-2">
+                        <button type="button" id="expand-world-map-btn"
+                            class="px-3 py-1.5 text-sm font-medium rounded-md bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 shrink-0">
+                            Expandir
+                        </button>
+                        <button type="button" id="share-world-map-btn"
+                            class="px-3 py-1.5 text-sm font-medium rounded-md bg-primary-600 hover:bg-primary-700 text-white shrink-0">
+                            Compartir planisferio
+                        </button>
+                    </div>
+                </div>
+                <div id="album-world-map"></div>
+                <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-300">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-amber-600 dark:bg-amber-500 inline-block"></span>
+                        Embajador (${mapSummary.ambassadorCount})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-sky-600 dark:bg-sky-400 inline-block"></span>
+                        Cuerpo diplomático (${mapSummary.diplomaticOnlyCount})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-slate-300 dark:bg-slate-600 inline-block"></span>
+                        Sin capturar (${mapSummary.remainingCount})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-slate-400 dark:bg-slate-800 border border-slate-500/40 inline-block"></span>
+                        Sin embajada
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-[#fef9e7] dark:bg-slate-100 border border-slate-400 inline-block"></span>
+                        Anfitrión (AR)
+                    </span>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 space-y-3">
+                <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">Progreso del Álbum</h3>
                 ${buildProgressBar('Países / Embajadas', stats.uniqueCountries, stats.totalCountriesAvailable, 'bg-primary-500')}
                 ${buildProgressBar('Organismos y Fundaciones', stats.uniqueOrgs, stats.totalOrgsAvailable, 'bg-emerald-500')}
                 ${buildProgressBar('Continentes', stats.continentsCovered.length, 5, 'bg-amber-500')}
@@ -159,10 +200,33 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
         </div>
     `;
 
+    const mapMount = container.querySelector('#album-world-map');
+    const isDark = document.documentElement?.classList?.contains('dark') || false;
+    if (mapMount && typeof fetch === 'function') {
+        void renderInteractiveWorldMap(mapMount, patentes, { isDark, onSelectCountry }).catch(() => {});
+    }
+
+    const expandMapBtn = container.querySelector('#expand-world-map-btn');
+    if (expandMapBtn) {
+        expandMapBtn.addEventListener('click', () => {
+            openWorldMapModal(patentes, {
+                isDark: document.documentElement?.classList?.contains('dark') || false,
+                onSelectCountry,
+            });
+        });
+    }
+
+    const shareMapBtn = container.querySelector('#share-world-map-btn');
+    if (shareMapBtn && typeof onShareWorldMap === 'function') {
+        shareMapBtn.addEventListener('click', () => {
+            onShareWorldMap();
+        });
+    }
+
     container.querySelectorAll('[data-album-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
             albumFilter = btn.dataset.albumFilter === 'orgs' ? 'orgs' : 'countries';
-            renderAlbum(container, patentes, { onSelectCountry, serverAchievements });
+            renderAlbum(container, patentes, { onSelectCountry, serverAchievements, onShareWorldMap });
         });
     });
 
