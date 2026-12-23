@@ -4,5 +4,5 @@
   <rect x="64" y="168" width="384" height="34" rx="8" fill="#e2e8f0"/>
   <text x="256" y="193" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#1e293b" text-anchor="middle" letter-spacing="4">ARGENTINA</text>
   <rect x="64" y="210" width="384" height="134" rx="14" fill="#2196f3"/>
-  <text x="256" y="302" font-family="monospace, system-ui, sans-serif" font-size="78" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="3">D001AA</text>
+  <text x="256" y="300" font-family="monospace, system-ui, sans-serif" font-size="72" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2">D001AAA</text>
 </svg>
