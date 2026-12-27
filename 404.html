@@ -25,11 +25,11 @@
         var txt2 = "VOLVER_A_LA_PAGINA_PRINCIPAL";
         var speed = 20;
         function tW() {
-            if (na < txt2.length + window.location.href.length) {
+            if (na < Math.max(txt.length, txt2.length)) {
                 var txtPrint = txt.toUpperCase();
                 var txtPrint2 = txt2.toUpperCase();
-                document.getElementById("typewrite").innerHTML += txtPrint.charAt(na);
-                document.getElementById("text2").innerHTML += txtPrint2.charAt(na);
+                document.getElementById("typewrite").textContent += txtPrint.charAt(na);
+                document.getElementById("text2").textContent += txtPrint2.charAt(na);
                 na++;
                 setTimeout(tW, speed);
             }

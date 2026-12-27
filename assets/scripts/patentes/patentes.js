@@ -503,17 +503,17 @@ export function sanitizeInput(input) {
 export function updateDetailsDialog(result) {
     // Update text information
     const traduccionEl = document.getElementById('traduccion-dialog');
-    if (traduccionEl) traduccionEl.innerHTML = result.pais;
+    if (traduccionEl) traduccionEl.textContent = result.pais ?? '';
     const codigoEl = document.getElementById('codigo-dialog');
-    if (codigoEl) codigoEl.innerHTML = `${result.codigo}: `;
+    if (codigoEl) codigoEl.textContent = `${result.codigo}: `;
 
     if (result.categoria) {
-        document.getElementById('categoria-traduccion-dialog').innerHTML = `${result.categoriaTraduccion}: `;
-        document.getElementById('categoria-dialog').innerHTML = result.categoria;
+        document.getElementById('categoria-traduccion-dialog').textContent = `${result.categoriaTraduccion}: `;
+        document.getElementById('categoria-dialog').textContent = result.categoria;
         document.getElementById('categoria-container').style.display = 'block';
     } else {
-        document.getElementById('categoria-traduccion-dialog').innerHTML = '';
-        document.getElementById('categoria-dialog').innerHTML = '';
+        document.getElementById('categoria-traduccion-dialog').textContent = '';
+        document.getElementById('categoria-dialog').textContent = '';
         document.getElementById('categoria-container').style.display = 'none';
     }
 
@@ -934,6 +934,10 @@ export function actualizarLista() {
             : '';
 
         // Create date selector - only if there are multiple captures
+        const safePatenteAttr = escapeHtmlAttr(patenteValue);
+        const safePatenteDisplay = escapeHtmlAttr(String(patenteValue).toUpperCase());
+        const safeEmoji = escapeHtmlAttr(flag.emoji);
+        const safeSelectId = `date-select-${String(patenteValue).replace(/[^A-Za-z0-9_-]/g, '_')}`;
         let dateSelectHtml = '';
         if (patenteInstances.length > 1) {
             let dateOptions = `<option value="all" selected>Todas las fechas (${patenteInstances.length})</option>`;
@@ -946,13 +950,13 @@ export function actualizarLista() {
                     minute: '2-digit',
                     hour12: false
                 });
-                dateOptions += `<option value="${index}" data-global-index="${instance.globalIndex}">${formattedDate}</option>`;
+                dateOptions += `<option value="${index}" data-global-index="${instance.globalIndex}">${escapeHtmlAttr(formattedDate)}</option>`;
             });
 
             dateSelectHtml = `
                 <div class="flex items-center mt-2">
-                    <label for="date-select-${patenteValue}" class="text-sm text-gray-500 dark:text-gray-400 mr-2">Fecha:</label>
-                    <select id="date-select-${patenteValue}" class="text-sm border border-gray-300 dark:border-gray-600 rounded py-1 px-2 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200" data-patente="${patenteValue}" data-locations="${safeLocationData}">
+                    <label for="${safeSelectId}" class="text-sm text-gray-500 dark:text-gray-400 mr-2">Fecha:</label>
+                    <select id="${safeSelectId}" class="text-sm border border-gray-300 dark:border-gray-600 rounded py-1 px-2 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200" data-patente="${safePatenteAttr}" data-locations="${safeLocationData}">
                         ${dateOptions}
                     </select>
                 </div>
@@ -969,20 +973,20 @@ export function actualizarLista() {
             });
             dateSelectHtml = `
                 <div class="mt-2">
-                    <span class="text-sm text-gray-500 dark:text-gray-400">Fecha: ${formattedDate}</span>
-                    <input type="hidden" id="date-select-${patenteValue}" value="${patenteInstances[0].globalIndex}" data-is-single="true">
+                    <span class="text-sm text-gray-500 dark:text-gray-400">Fecha: ${escapeHtmlAttr(formattedDate)}</span>
+                    <input type="hidden" id="${safeSelectId}" value="${patenteInstances[0].globalIndex}" data-is-single="true">
                 </div>
             `;
         }
 
         // Default buttons for all or one instance
         let buttonsHtml = `
-            <div class="flex flex-wrap gap-2 mt-2" id="buttons-container-${patenteValue}">
-                <button type="button" id="ver-detalle" data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-primary-100 dark:bg-primary-700/30 text-primary-700 dark:text-primary-300 rounded hover:bg-primary-200 dark:hover:bg-primary-700/50 transition-colors">Ver detalle</button>
-                <button type="button" id="ver-mapa" data-locations="${safeLocationData}" data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-green-100 dark:bg-green-800/30 text-green-700 dark:text-green-400 rounded hover:bg-green-200 dark:hover:bg-green-800/50 transition-colors">Ver en mapa</button>
-                <button type="button" id="eliminar-grupo" data-patente="${patenteValue}" class="px-2 py-1 text-xs bg-red-100 dark:bg-red-800/30 text-red-700 dark:text-red-400 rounded hover:bg-red-200 dark:hover:bg-red-800/50 transition-colors">${patenteInstances.length > 1 ? 'Eliminar todos' : 'Eliminar'}</button>
+            <div class="flex flex-wrap gap-2 mt-2" id="buttons-container-${safeSelectId}" data-buttons-container="true">
+                <button type="button" id="ver-detalle" data-patente="${safePatenteAttr}" class="px-2 py-1 text-xs bg-primary-100 dark:bg-primary-700/30 text-primary-700 dark:text-primary-300 rounded hover:bg-primary-200 dark:hover:bg-primary-700/50 transition-colors">Ver detalle</button>
+                <button type="button" id="ver-mapa" data-locations="${safeLocationData}" data-patente="${safePatenteAttr}" class="px-2 py-1 text-xs bg-green-100 dark:bg-green-800/30 text-green-700 dark:text-green-400 rounded hover:bg-green-200 dark:hover:bg-green-800/50 transition-colors">Ver en mapa</button>
+                <button type="button" id="eliminar-grupo" data-patente="${safePatenteAttr}" class="px-2 py-1 text-xs bg-red-100 dark:bg-red-800/30 text-red-700 dark:text-red-400 rounded hover:bg-red-200 dark:hover:bg-red-800/50 transition-colors">${patenteInstances.length > 1 ? 'Eliminar todos' : 'Eliminar'}</button>
                 ${devMode && patenteInstances.length === 1 ?
-                `<button type="button" id="editar" data-patente="${patenteInstances[0].patente}" data-lat="${patenteInstances[0].lat}" data-lon="${patenteInstances[0].lon}" data-car-make="${escapeHtmlAttr(patenteInstances[0].carMake || '')}" data-car-model="${escapeHtmlAttr(patenteInstances[0].carModel || '')}" class="dev-button px-2 py-1 text-xs rounded hover:opacity-80" style="background-color: var(--dev-background-color); border: 1px solid var(--dev-border-color); color: var(--dev-text-color);">Editar</button>`
+                `<button type="button" id="editar" data-patente="${escapeHtmlAttr(patenteInstances[0].patente)}" data-lat="${escapeHtmlAttr(patenteInstances[0].lat)}" data-lon="${escapeHtmlAttr(patenteInstances[0].lon)}" data-car-make="${escapeHtmlAttr(patenteInstances[0].carMake || '')}" data-car-model="${escapeHtmlAttr(patenteInstances[0].carModel || '')}" class="dev-button px-2 py-1 text-xs rounded hover:opacity-80" style="background-color: var(--dev-background-color); border: 1px solid var(--dev-border-color); color: var(--dev-text-color);">Editar</button>`
                 : ''}
             </div>
         `;
@@ -990,7 +994,7 @@ export function actualizarLista() {
         li.innerHTML = `
             <div class="flex flex-col md:flex-row md:items-center justify-between">
                 <div>
-                    <p class="font-medium text-gray-900 dark:text-gray-100"><span aria-hidden="true">${flag.emoji}</span> ${patenteValue.toUpperCase()}</p>
+                    <p class="font-medium text-gray-900 dark:text-gray-100"><span aria-hidden="true">${safeEmoji}</span> ${safePatenteDisplay}</p>
                     ${vehicleBadgeHtml}
                     ${dateSelectHtml}
                 </div>
@@ -1004,8 +1008,8 @@ export function actualizarLista() {
 
         // Add listener for date select change to update displayed data - only if multiple instances
         if (patenteInstances.length > 1) {
-            const dateSelect = li.querySelector(`#date-select-${patenteValue}`);
-            const buttonsContainer = li.querySelector(`#buttons-container-${patenteValue}`);
+            const dateSelect = li.querySelector('select[data-patente]');
+            const buttonsContainer = li.querySelector('[data-buttons-container="true"]');
 
             dateSelect.addEventListener('change', function (e) {
                 const selectedValue = e.target.value;
@@ -1127,7 +1131,7 @@ export function importarPatentes() {
         const patentesString = decodeURIComponent(atob(base64Content));
         const newPatentes = JSON.parse(patentesString);
 
-        if (!Array.isArray(newPatentes)) {
+        if (!Array.isArray(newPatentes) || !newPatentes.every((item) => item && typeof item === 'object' && !Array.isArray(item))) {
             throw new Error('Formato inválido');
         }
 
@@ -1194,8 +1198,15 @@ function handleListClick(event) {
         document.getElementById('form-patente').dispatchEvent(new Event('submit'));
     } else if (target.id === 'ver-mapa') {
         const patente = target.dataset.patente;
-        const locations = JSON.parse(target.dataset.locations);
-        showMap(locations, patente);
+        try {
+            const locations = JSON.parse(target.dataset.locations);
+            if (Array.isArray(locations)) {
+                showMap(locations, patente);
+            }
+        } catch (error) {
+            console.error(error);
+            showError('Error al leer las ubicaciones de la patente.');
+        }
     } else if (target.id === 'eliminar-grupo') {
         const patente = target.dataset.patente;
         // Show confirmation dialog before deleting

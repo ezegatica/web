@@ -164,6 +164,15 @@ export function getFlagForPatente(patente) {
     return code ? getFlagForCode(code) : DEFAULT_FLAG;
 }
 
+function escapeHtmlAttr(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 /**
  * Build safe HTML for a compact flag icon (flagcdn image with emoji fallback, or emoji span).
  * @param {string} code - 2-letter diplomatic code
@@ -171,8 +180,9 @@ export function getFlagForPatente(patente) {
  */
 export function getFlagIconHtml(code) {
     const flag = getFlagForCode(code);
-    if (flag.iso2) {
-        return `<img src="https://flagcdn.com/w40/${flag.iso2}.png" alt="${flag.shortName}" class="flag-marker-img" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'flag-marker-emoji',textContent:'${flag.emoji}'}))">`;
+    const safeIso2 = flag.iso2 && /^[a-z]{2}$/.test(flag.iso2) ? flag.iso2 : null;
+    if (safeIso2) {
+        return `<img src="https://flagcdn.com/w40/${safeIso2}.png" alt="${escapeHtmlAttr(flag.shortName)}" data-fallback-emoji="${escapeHtmlAttr(flag.emoji)}" class="flag-marker-img" loading="lazy">`;
     }
-    return `<span class="flag-marker-emoji" aria-label="${flag.shortName}">${flag.emoji}</span>`;
+    return `<span class="flag-marker-emoji" aria-label="${escapeHtmlAttr(flag.shortName)}">${escapeHtmlAttr(flag.emoji)}</span>`;
 }

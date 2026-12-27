@@ -624,10 +624,10 @@ export function buildWrappedShareCard(stats, achievements = [], { isDark = false
  */
 async function captureAndShareImage() {
     const shareBtn = document.getElementById('compartir-whatsapp');
-    const originalBtnText = shareBtn.innerHTML;
+    const originalBtnText = shareBtn.textContent;
 
     try {
-        shareBtn.innerHTML = 'Procesando...';
+        shareBtn.textContent = 'Procesando...';
         shareBtn.disabled = true;
 
         const isDark = document.documentElement.classList.contains('dark');
@@ -643,9 +643,10 @@ async function captureAndShareImage() {
         const blob = await fetchResponse.blob();
         const imageFile = new File([blob], filename, { type: 'image/png' });
 
-        if (window.devMode) {
-            const imageWindow = window.open('', '_blank');
-            imageWindow.document.write(`<img src="${imageDataUrl}" alt="Patente Diplomática" />`);
+        if (window.devMode && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            const previewUrl = URL.createObjectURL(blob);
+            window.open(previewUrl, '_blank', 'noopener,noreferrer');
+            setTimeout(() => URL.revokeObjectURL(previewUrl), 60000);
         } else if (navigator.share && navigator.canShare && navigator.canShare({ files: [imageFile] })) {
             try {
                 await navigator.share({
@@ -667,7 +668,7 @@ async function captureAndShareImage() {
         console.error('Error capturing image:', error);
         showErrorFn('Ocurrió un error al generar la imagen para compartir.');
     } finally {
-        shareBtn.innerHTML = originalBtnText;
+        shareBtn.textContent = originalBtnText;
         shareBtn.disabled = false;
     }
 }
@@ -721,22 +722,22 @@ function fallbackShare(imageDataUrl, messageText, filename) {
     if (isMobile) {
         tempLink.click();
         const encodedMessage = encodeURIComponent(messageText);
-        window.open(`https://wa.me/?text=${encodedMessage}`, '_blank');
+        window.open(`https://wa.me/?text=${encodedMessage}`, '_blank', 'noopener,noreferrer');
         showInfoDialogFn(
             'Compartir en WhatsApp',
-            '1. La imagen se ha descargado a tu dispositivo.<br>' +
-            '2. WhatsApp se abrirá en una nueva ventana con el mensaje.<br>' +
-            '3. En WhatsApp, toca el botón de adjuntar (clip) y selecciona la imagen descargada.<br><br>' +
+            '1. La imagen se ha descargado a tu dispositivo.\n' +
+            '2. WhatsApp se abrirá en una nueva ventana con el mensaje.\n' +
+            '3. En WhatsApp, toca el botón de adjuntar (clip) y selecciona la imagen descargada.\n\n' +
             'La imagen se guardó como: ' + filename
         );
     } else {
         tempLink.click();
         showInfoDialogFn(
             'Imagen generada',
-            'La imagen se ha descargado como: ' + filename + '<br><br>' +
-            'Para compartirla en WhatsApp:<br>' +
-            '1. Abre WhatsApp Web o la aplicación de WhatsApp<br>' +
-            '2. Selecciona un chat<br>' +
+            'La imagen se ha descargado como: ' + filename + '\n\n' +
+            'Para compartirla en WhatsApp:\n' +
+            '1. Abre WhatsApp Web o la aplicación de WhatsApp\n' +
+            '2. Selecciona un chat\n' +
             '3. Adjunta la imagen descargada'
         );
     }

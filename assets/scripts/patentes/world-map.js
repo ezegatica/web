@@ -536,9 +536,10 @@ export async function shareWorldMap(patentes, { showErrorFn = showError, showInf
         const blob = await fetchResponse.blob();
         const imageFile = new File([blob], filename, { type: 'image/png' });
 
-        if (window.devMode) {
-            const imageWindow = window.open('', '_blank');
-            imageWindow.document.write(`<img src="${imageDataUrl}" alt="Planisferio Diplomático" style="max-width:100%;" />`);
+        if (window.devMode && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            const previewUrl = URL.createObjectURL(blob);
+            window.open(previewUrl, '_blank', 'noopener,noreferrer');
+            setTimeout(() => URL.revokeObjectURL(previewUrl), 60000);
         } else if (navigator.share && navigator.canShare && navigator.canShare({ files: [imageFile] })) {
             try {
                 await navigator.share({
@@ -597,7 +598,8 @@ function escapeAttr(value) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 /**
