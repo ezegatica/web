@@ -26,11 +26,11 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <body onload="init();">
     <div class="musica" style="display: none;">
         <span>Escuchando:</span> <br />
-        <a href="https://ezegatica.com" id="sp_img_wrapper" target="_blank">
+        <a href="https://ezegatica.com" id="sp_img_wrapper" target="_blank" rel="noopener noreferrer">
             <img src="/" alt="" id="sp_cover"> <br>
         </a>
-        <a href="https://ezegatica.com" id="sp_title" target="_blank"></a> <br>
-        <a id="sp_album" target="_blank"></a>
+        <a href="https://ezegatica.com" id="sp_title" target="_blank" rel="noopener noreferrer"></a> <br>
+        <a id="sp_album" target="_blank" rel="noopener noreferrer"></a>
     </div>
 
     <div class="go-forward">
@@ -51,28 +51,28 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         <br />
         <noscript>
             <div id="redes">
-                <a target="_blank" rel="noreferrer" href="https://twitter.com/ezegaticaa" title="twitter"><i
+                <a target="_blank" rel="noopener noreferrer" href="https://twitter.com/ezegaticaa" title="twitter"><i
                         class="fa fa-twitter rrss"></i></a>
-                <a target="_blank" rel="noreferrer" href="https://instagram.com/ezegaticaa" title="instagram"><i
+                <a target="_blank" rel="noopener noreferrer" href="https://instagram.com/ezegaticaa" title="instagram"><i
                         class="fa fa-instagram rrss"></i></a>
-                <a target="_blank" rel="noreferrer" href="https://github.com/ezegatica" title="github"><i
+                <a target="_blank" rel="noopener noreferrer" href="https://github.com/ezegatica" title="github"><i
                         class="fa fa-github rrss"></i></a>
-                <a target="_blank" rel="noreferrer" href="https://linkedin.com/in/ezeg" title="linkedin"><i
+                <a target="_blank" rel="noopener noreferrer" href="https://linkedin.com/in/ezeg" title="linkedin"><i
                         class="fa fa-linkedin-square rrss"></i></a>
             </div>
         </noscript>
         <div id="redes" style="display: none;">
-            <a target="_blank" rel="noreferrer" href="https://twitter.com/ezegaticaa" title="Twitter"><i
+            <a target="_blank" rel="noopener noreferrer" href="https://twitter.com/ezegaticaa" title="Twitter"><i
                     class="fa fa-twitter rrss"></i></a>
-            <a target="_blank" rel="noreferrer" href="https://instagram.com/ezegaticaa" title="Instagram"><i
+            <a target="_blank" rel="noopener noreferrer" href="https://instagram.com/ezegaticaa" title="Instagram"><i
                     class="fa fa-instagram rrss"></i></a>
-            <a target="_blank" rel="noreferrer" href="https://github.com/ezegatica" title="GitHub"><i
+            <a target="_blank" rel="noopener noreferrer" href="https://github.com/ezegatica" title="GitHub"><i
                     class="fa fa-github rrss"></i></a>
-            <a target="_blank" rel="noreferrer" href="https://linkedin.com/in/ezeg" title="LinkedIn"><i
+            <a target="_blank" rel="noopener noreferrer" href="https://linkedin.com/in/ezeg" title="LinkedIn"><i
                     class="fa fa-linkedin-square rrss"></i></a>
         </div>
         <div id="espacio">
-            <a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+            <a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
                 style="color: transparent">:P</a>
         </div>
     </main>
@@ -82,7 +82,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         function tW() {
             if (na < txt.length) {
                 var txtPrint = txt.toUpperCase();
-                document.getElementById("typewrite").innerHTML += txtPrint.charAt(na);
+                document.getElementById("typewrite").textContent += txtPrint.charAt(na);
                 na++;
                 setTimeout(tW, speed)
             }
@@ -92,27 +92,53 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             redes.style.display = "block";
             espacio.style.display = "none";
         }
+        function safeHttpUrl(raw) {
+            if (typeof raw !== 'string' || !raw.trim()) return null;
+            try {
+                const parsed = new URL(raw, window.location.origin);
+                return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.href : null;
+            } catch {
+                return null;
+            }
+        }
         async function spotify() {
             const musica = document.querySelector(".musica");
             const e_title = document.getElementById("sp_title");
             const e_cover = document.getElementById("sp_cover");
             const e_album = document.getElementById("sp_album");
             const e_cover_wrapper = document.getElementById("sp_img_wrapper");
-            const song = await fetch('https://walter.eze.net.ar', {
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json'
-                }
-            }).then(response => response.json());
-            if (song?.error) {
+            let song;
+            try {
+                const response = await fetch('https://walter.eze.net.ar', {
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json'
+                    }
+                });
+                if (!response.ok) return;
+                song = await response.json();
+            } catch {
                 return;
             }
-            e_title.innerHTML = `${song.artist} - ${song.title}`;
-            e_title.href = song.link;
-            e_cover_wrapper.href = song.link;
-            e_cover.src = song.albumArt;
-            e_cover.alt = `${song.artist} - ${song.title}`;
-            e_album.innerHTML = song.album;
+            if (!song || song.error) {
+                return;
+            }
+            const label = `${song.artist || ''} - ${song.title || ''}`;
+            const safeLink = safeHttpUrl(song.link);
+            const safeArt = safeHttpUrl(song.albumArt);
+            e_title.textContent = label;
+            if (safeLink) {
+                e_title.href = safeLink;
+                e_cover_wrapper.href = safeLink;
+            } else {
+                e_title.removeAttribute('href');
+                e_cover_wrapper.removeAttribute('href');
+            }
+            if (safeArt) {
+                e_cover.src = safeArt;
+            }
+            e_cover.alt = label;
+            e_album.textContent = song.album || '';
 
             musica.style.display = "block";
         }

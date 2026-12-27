@@ -79,7 +79,7 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
                 : '';
             return `
                 <div class="border rounded-lg p-3 flex items-start gap-3 ${cardClasses}">
-                    <span class="text-2xl leading-none ${isUnlocked ? '' : 'grayscale'}" aria-hidden="true">${a.icon}</span>
+                    <span class="text-2xl leading-none ${isUnlocked ? '' : 'grayscale'}" aria-hidden="true">${escapeHtml(a.icon)}</span>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center justify-between gap-2">
                             <p class="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate">${escapeHtml(a.title)}</p>
@@ -105,9 +105,9 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
                 ? `<span class="absolute top-1 right-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary-600 text-white leading-none">${count}</span>`
                 : '';
             const nameText = captured ? flag.shortName : '???';
-            const iconHtml = flag.iso2
-                ? `<img src="https://flagcdn.com/w40/${flag.iso2}.png" alt="${escapeHtml(flag.shortName)}" class="w-8 h-5 object-cover rounded-sm shadow-sm" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-2xl leading-none',textContent:'${flag.emoji}'}))">`
-                : `<span class="text-2xl leading-none">${flag.emoji}</span>`;
+            const iconHtml = flag.iso2 && /^[a-z]{2}$/.test(flag.iso2)
+                ? `<img src="https://flagcdn.com/w40/${flag.iso2}.png" alt="${escapeHtml(flag.shortName)}" data-fallback-emoji="${escapeHtml(flag.emoji)}" class="w-8 h-5 object-cover rounded-sm shadow-sm" loading="lazy">`
+                : `<span class="text-2xl leading-none">${escapeHtml(flag.emoji)}</span>`;
 
             return `
                 <button type="button" data-album-code="${escapeHtml(code)}" data-captured="${captured ? '1' : '0'}"
@@ -205,6 +205,15 @@ export function renderAlbum(container, patentes, { onSelectCountry = null, serve
     if (mapMount && typeof fetch === 'function') {
         void renderInteractiveWorldMap(mapMount, patentes, { isDark, onSelectCountry }).catch(() => {});
     }
+
+    container.querySelectorAll('img[data-fallback-emoji]').forEach((img) => {
+        img.addEventListener('error', () => {
+            const fallback = document.createElement('span');
+            fallback.className = 'text-2xl leading-none';
+            fallback.textContent = img.dataset.fallbackEmoji || '🌐';
+            img.replaceWith(fallback);
+        }, { once: true });
+    });
 
     const expandMapBtn = container.querySelector('#expand-world-map-btn');
     if (expandMapBtn) {

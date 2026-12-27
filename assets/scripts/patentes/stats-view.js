@@ -81,7 +81,7 @@ export function renderStatsView(container, patentes, { onShareWrapped = null } =
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">Patriotismo automotriz (${stats.patriotMatches.length})</h3>
                 <ul class="space-y-1 text-xs text-gray-700 dark:text-gray-300">
                     ${stats.patriotMatches.slice(0, 6).map((m) =>
-                        `<li>${m.emoji} <strong>${escapeHtml(m.countryName)}</strong> en <strong>${escapeHtml([m.carMake, m.carModel].filter(Boolean).join(' '))}</strong> <span class="font-mono text-gray-500">(${escapeHtml(m.patente)})</span></li>`
+                        `<li>${escapeHtml(m.emoji)} <strong>${escapeHtml(m.countryName)}</strong> en <strong>${escapeHtml([m.carMake, m.carModel].filter(Boolean).join(' '))}</strong> <span class="font-mono text-gray-500">(${escapeHtml(m.patente)})</span></li>`
                     ).join('')}
                 </ul>
             </div>

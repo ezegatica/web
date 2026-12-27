@@ -37,6 +37,16 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+function sanitizeHttpUrl(raw) {
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    try {
+        const parsed = new URL(raw);
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.href : null;
+    } catch {
+        return null;
+    }
+}
+
 function formatRelativeDate(iso) {
     if (!iso) return '';
     const d = new Date(iso);
@@ -298,8 +308,9 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
         const medals = ['🥇', '🥈', '🥉'];
         const leaderboardHtml = sorted.map((m, i) => {
             const rank = medals[i] || `#${i + 1}`;
-            const avatarHtml = m.avatarUrl
-                ? `<img src="${escapeHtml(m.avatarUrl)}" alt="${escapeHtml(m.displayName)}" class="w-8 h-8 rounded-full object-cover shrink-0">`
+            const safeAvatarUrl = sanitizeHttpUrl(m.avatarUrl);
+            const avatarHtml = safeAvatarUrl
+                ? `<img src="${escapeHtml(safeAvatarUrl)}" alt="${escapeHtml(m.displayName)}" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover shrink-0">`
                 : `<span class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 flex items-center justify-center font-semibold text-xs shrink-0">${escapeHtml((m.displayName || '?').charAt(0).toUpperCase())}</span>`;
             const statLine = `${m.uniqueCountries} países, ${m.totalCaptures} capturas, ${m.achievementCount} logros`;
             return `
@@ -358,7 +369,7 @@ async function renderGroupDetail(container, groupId, { showToastFn, showErrorFn,
                 }
                 const flag = getFlagForPatente(ev.patente);
                 const car = [ev.carMake, ev.carModel].filter(Boolean).join(' ').trim();
-                return `<li class="flex justify-between gap-2"><span class="text-gray-700 dark:text-gray-300"><strong>${escapeHtml(ev.displayName)}</strong> cazó ${flag.emoji} <strong>${escapeHtml(flag.shortName)}</strong> <span class="font-mono text-gray-500">(${escapeHtml(ev.patente)})</span>${car ? `, ${escapeHtml(car)}` : ''}</span><span class="text-gray-400 shrink-0">${escapeHtml(formatRelativeDate(ev.date))}</span></li>`;
+                return `<li class="flex justify-between gap-2"><span class="text-gray-700 dark:text-gray-300"><strong>${escapeHtml(ev.displayName)}</strong> cazó ${escapeHtml(flag.emoji)} <strong>${escapeHtml(flag.shortName)}</strong> <span class="font-mono text-gray-500">(${escapeHtml(ev.patente)})</span>${car ? `, ${escapeHtml(car)}` : ''}</span><span class="text-gray-400 shrink-0">${escapeHtml(formatRelativeDate(ev.date))}</span></li>`;
             }).join('') + `</ul>`;
 
         container.innerHTML = `
